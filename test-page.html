@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bar Dashboard</title>
+    <style>
+        body { font-family: system-ui, sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; background-color: #f4f4f9; margin: 0; }
+        .dashboard { display: flex; gap: 2rem; }
+        .card { background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); text-align: center; min-width: 200px; }
+        .status-container { display: flex; align-items: center; justify-content: center; margin: 1.5rem 0; font-size: 1.25rem; font-weight: 500; }
+        .indicator { width: 16px; height: 16px; border-radius: 50%; background-color: #ccc; margin-right: 12px; transition: background-color 0.3s; }
+        .indicator.on { background-color: #10b981; }
+        .indicator.off { background-color: #ef4444; }
+        .metric { font-size: 2.5rem; font-weight: bold; color: #1f2937; margin: 0.5rem 0; }
+        .metric-label { font-size: 1rem; color: #6b7280; }
+        button { padding: 12px 24px; font-size: 1.1rem; font-weight: bold; color: white; background-color: #3b82f6; border: none; border-radius: 8px; cursor: pointer; transition: 0.2s; }
+        button:hover:not(:disabled) { background-color: #2563eb; }
+        button:disabled { background-color: #9ca3af; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+    <div class="dashboard">
+        <div class="card">
+            <h2>Climate</h2>
+            <div>
+                <div class="metric"><span id="temp-val">--</span>°C</div>
+                <div class="metric-label">Temperature</div>
+            </div>
+            <div style="margin-top: 1.5rem;">
+                <div class="metric"><span id="hum-val">--</span>%</div>
+                <div class="metric-label">Humidity</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>Heater</h2>
+            <div class="status-container">
+                <div id="status-indicator" class="indicator"></div>
+                <span id="status-text">Connecting...</span>
+            </div>
+            <button id="toggle-btn" disabled>Waiting...</button>
+        </div>
+    </div>
+
+    <script>
+    // Dynamically connect based on where the browser loaded the page from
+    const ws = new WebSocket(`ws://localhost:8080/ws/devices`);
+
+    const statusIndicator = document.getElementById('status-indicator');
+    const statusText = document.getElementById('status-text');
+    const toggleBtn = document.getElementById('toggle-btn');
+    const tempVal = document.getElementById('temp-val');
+    const humVal = document.getElementById('hum-val');
+
+    let currentSwitchState = false;
+
+    // 1. Tell the UI the moment we actually connect to Quarkus
+    ws.onopen = () => {
+        statusText.innerText = "Connected! Waiting for device sync...";
+    };
+
+    // 2. Handle incoming data
+    ws.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+
+        if (data.type === "switch") {
+            currentSwitchState = data.output;
+            toggleBtn.disabled = false;
+
+            if (currentSwitchState) {
+                statusIndicator.className = "indicator on";
+                statusText.innerText = "Heater is ON";
+                toggleBtn.innerText = "Turn OFF";
+            } else {
+                statusIndicator.className = "indicator off";
+                statusText.innerText = "Heater is OFF";
+                toggleBtn.innerText = "Turn ON";
+            }
+        }
+        else if (data.type === "climate") {
+            tempVal.innerText = data.temperature.toFixed(1);
+            humVal.innerText = data.humidity.toFixed(1);
+        }
+    };
+
+    // 3. Handle sending commands
+    toggleBtn.addEventListener('click', () => {
+        toggleBtn.disabled = true;
+        ws.send(currentSwitchState ? "TURN_OFF" : "TURN_ON");
+    });
+
+    // 4. Handle Disconnects
+    ws.onclose = () => {
+        statusIndicator.className = "indicator";
+        statusText.innerText = "Disconnected from backend";
+        toggleBtn.disabled = true;
+        tempVal.innerText = "--";
+        humVal.innerText = "--";
+    };
+
+    // 5. Catch actual network errors
+    ws.onerror = (error) => {
+        console.error("WebSocket Error:", error);
+        statusText.innerText = "Connection Error!";
+    };
+</script>
+
+</body>
+</html>
