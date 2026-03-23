@@ -1,32 +1,51 @@
 package bar.app.smarthome.boundary;
 
 import bar.app.smarthome.service.DeviceService;
+import io.quarkus.oidc.BearerTokenAuthentication;
+import io.quarkus.security.identity.SecurityIdentity;
 import io.quarkus.websockets.next.OnOpen;
 import io.quarkus.websockets.next.OnTextMessage;
 import io.quarkus.websockets.next.OpenConnections;
 import io.quarkus.websockets.next.WebSocket;
 import io.quarkus.websockets.next.WebSocketConnection;
+import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+@BearerTokenAuthentication
 @WebSocket(path = "/ws/devices")
 public class DeviceWebSocket {
 
-    @Inject DeviceService deviceService;
-    @Inject WebSocketConnection connection;
-    @Inject OpenConnections openConnections;
-    @Inject ObjectMapper mapper;
+    @Inject
+    DeviceService deviceService;
 
-    // 1. User opens the dashboard
+    @Inject
+    WebSocketConnection connection;
+
+    @Inject
+    OpenConnections openConnections;
+
+    @Inject
+    ObjectMapper mapper;
+
+    @Inject
+    SecurityIdentity identity;
+
     @OnOpen
+    @RolesAllowed("base")
     public void onOpen() {
+        if (identity.isAnonymous()) {
+            // This is what triggers the 1008 if the token isn't verified
+            throw new RuntimeException("Unauthorized");
+        }
+        System.out.println("User roles: " + identity.getRoles());
         // We pass the specific connection so the service only updates THIS new user,
         // rather than broadcasting the initial sync to everyone currently online.
         deviceService.syncUiOnConnect(connection);
     }
 
-    // 2. User clicks a button on the dashboard
     @OnTextMessage
+    @RolesAllowed("smarthome_control")
     public void onMessage(String command) {
         // The WebSocket is dumb. It just routes the string to the brain.
         if ("TURN_ON".equals(command)) {
@@ -36,7 +55,6 @@ public class DeviceWebSocket {
         }
     }
 
-    // 3. A helper for the Service to shout data to all connected browsers
     public void broadcast(Object data) {
         try {
             String json = mapper.writeValueAsString(data);

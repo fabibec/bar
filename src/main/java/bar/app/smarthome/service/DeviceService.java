@@ -16,8 +16,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 @ApplicationScoped
 public class DeviceService {
 
-    @Inject DeviceWebSocket webSocket;
-    @Inject ObjectMapper mapper;
+    @Inject
+    DeviceWebSocket webSocket;
+
+    @Inject
+    ObjectMapper mapper;
 
     @Inject
     @Channel("shelly-command-out")

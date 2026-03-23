@@ -1,45 +1,41 @@
-#Maven
+# =========================
+# 1. Environment Secrets
+# =========================
+.env
+
+# =========================
+# 2. Quarkus & Maven
+# =========================
 target/
 pom.xml.tag
 pom.xml.releaseBackup
 pom.xml.versionsBackup
+pom.xml.next
 release.properties
-.flattened-pom.xml
+dependency-reduced-pom.xml
+buildNumber.properties
+.mvn/timing.properties
+.mvn/wrapper/maven-wrapper.jar
 
-# Eclipse
-.project
-.classpath
-.settings/
-bin/
+# =========================
+# 3. Quinoa, Node & Angular
+# =========================
+# Ignore the massive downloaded dependencies folder
+src/main/webui/node_modules/
+# Ignore the compiled frontend output
+src/main/webui/dist/
+# Ignore Angular's internal caching folder
+src/main/webui/.angular/
+# Ignore JS package manager error logs
+npm-debug.log
+yarn-error.log
 
-# IntelliJ
-.idea
-*.ipr
+# =========================
+# 4. IDEs and OS Files
+# =========================
+.idea/
 *.iml
-*.iws
-
-# NetBeans
-nb-configuration.xml
-
-# Visual Studio Code
-.vscode
-.factorypath
-
-# OSX
-.DS_Store
-
-# Vim
+.vscode/
 *.swp
-*.swo
-
-# patch
-*.orig
-*.rej
-
-# Local environment
-.env
-
-# Plugin directory
-/.quarkus/cli/plugins/
-# TLS Certificates
-.certs/
+.DS_Store
+Thumbs.db

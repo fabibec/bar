@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bar Dashboard</title>
+
+    <style>
+        body { font-family: system-ui, sans-serif; display: flex; flex-direction: column; align-items: center; background-color: #f4f4f9; margin: 0; min-height: 100vh; }
+
+        /* New Header Styles */
+        header { width: 100%; background: #1f2937; color: white; padding: 1rem 2rem; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; margin-bottom: 2rem; }
+        header span { font-weight: 500; }
+        .logout-btn { background: #ef4444; padding: 8px 16px; font-size: 0.9rem; margin: 0; }
+        .logout-btn:hover { background: #dc2626; }
+
+        #loading { margin-top: 20vh; font-size: 1.5rem; color: #6b7280; }
+
+        /* Your Original Styles */
+        .dashboard { display: flex; gap: 2rem; justify-content: center; flex-wrap: wrap; }
+        .card { background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); text-align: center; min-width: 200px; }
+        .status-container { display: flex; align-items: center; justify-content: center; margin: 1.5rem 0; font-size: 1.25rem; font-weight: 500; }
+        .indicator { width: 16px; height: 16px; border-radius: 50%; background-color: #ccc; margin-right: 12px; transition: background-color 0.3s; }
+        .indicator.on { background-color: #10b981; }
+        .indicator.off { background-color: #ef4444; }
+        .metric { font-size: 2.5rem; font-weight: bold; color: #1f2937; margin: 0.5rem 0; }
+        .metric-label { font-size: 1rem; color: #6b7280; }
+        button { padding: 12px 24px; font-size: 1.1rem; font-weight: bold; color: white; background-color: #3b82f6; border: none; border-radius: 8px; cursor: pointer; transition: 0.2s; }
+        button:hover:not(:disabled) { background-color: #2563eb; }
+        button:disabled { background-color: #9ca3af; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+
+    <div id="loading">Authenticating securely...</div>
+
+    <div id="app" style="display: none; width: 100%;">
+        <header>
+            <span>Smart Home | Logged in as: <strong id="username-display">...</strong></span>
+            <button class="logout-btn" onclick="keycloak.logout()">Log Out</button>
+        </header>
+
+        <div class="dashboard">
+            <div class="card">
+                <h2>Climate</h2>
+                <div>
+                    <div class="metric"><span id="temp-val">--</span>°C</div>
+                    <div class="metric-label">Temperature</div>
+                </div>
+                <div style="margin-top: 1.5rem;">
+                    <div class="metric"><span id="hum-val">--</span>%</div>
+                    <div class="metric-label">Humidity</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Heater</h2>
+                <div class="status-container">
+                    <div id="status-indicator" class="indicator"></div>
+                    <span id="status-text">Connecting...</span>
+                </div>
+                <button id="toggle-btn" disabled>Waiting...</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import Keycloak from 'https://cdn.jsdelivr.net/npm/keycloak-js@26.2.3/+esm';
+
+       // 1. Fetch the dynamic configuration from Quarkus FIRST
+        fetch('/api/config')
+            .then(response => response.json())
+            .then(config => {
+
+                // 2. Initialize Keycloak using the data from the server
+                const keycloak = new Keycloak({
+                    url: config.url,
+                    realm: config.realm,
+                    clientId: config.clientId
+                });
+
+                // 3. Start the login process
+                keycloak.init({
+                    onLoad: 'login-required',
+                    pkceMethod: 'S256',
+                    checkLoginIframe: false
+                }).then(function(authenticated) {
+                    if (authenticated) {
+                        document.getElementById('loading').style.display = 'none';
+                        document.getElementById('app').style.display = 'block';
+                        document.getElementById('username-display').innerText = keycloak.tokenParsed.preferred_username;
+
+                        connectWebSocket(keycloak.token);
+                    }
+                }).catch(function(error) {
+                    console.error("Keycloak init failed", error);
+                    document.getElementById('loading').innerText = 'Failed to connect to authentication server.';
+                });
+
+            })
+            .catch(error => {
+                console.error("Failed to load application configuration:", error);
+                document.getElementById('loading').innerText = 'System Configuration Error.';
+            });
+
+        // --- Your WebSocket Logic ---
+        let currentSwitchState = false;
+
+        function connectWebSocket(token) {
+            const statusIndicator = document.getElementById('status-indicator');
+            const statusText = document.getElementById('status-text');
+            const toggleBtn = document.getElementById('toggle-btn');
+            const tempVal = document.getElementById('temp-val');
+            const humVal = document.getElementById('hum-val');
+
+            const quarkusHeaderProtocol = encodeURIComponent("quarkus-http-upgrade#Authorization#Bearer " + token);
+            const ws = new WebSocket(`ws://localhost:8080/ws/devices`, ["bearer-token-carrier", quarkusHeaderProtocol]);
+
+            ws.onopen = () => {
+                statusText.innerText = "Connected! Waiting for device sync...";
+            };
+
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+
+                if (data.type === "switch") {
+                    currentSwitchState = data.output;
+                    toggleBtn.disabled = false;
+
+                    if (currentSwitchState) {
+                        statusIndicator.className = "indicator on";
+                        statusText.innerText = "Heater is ON";
+                        toggleBtn.innerText = "Turn OFF";
+                    } else {
+                        statusIndicator.className = "indicator off";
+                        statusText.innerText = "Heater is OFF";
+                        toggleBtn.innerText = "Turn ON";
+                    }
+                }
+                else if (data.type === "climate") {
+                    tempVal.innerText = data.temperature.toFixed(1);
+                    humVal.innerText = data.humidity.toFixed(1);
+                }
+            };
+
+            toggleBtn.addEventListener('click', () => {
+                toggleBtn.disabled = true;
+                ws.send(currentSwitchState ? "TURN_OFF" : "TURN_ON");
+            });
+
+            ws.onclose = (event) => {
+                statusIndicator.className = "indicator";
+                statusText.innerText = "Disconnected from backend";
+                toggleBtn.disabled = true;
+                tempVal.innerText = "--";
+                humVal.innerText = "--";
+                console.log("WebSocket closed with code:", event.code);
+            };
+
+            ws.onerror = (error) => {
+                console.error("WebSocket Error:", error);
+                statusText.innerText = "Connection Error!";
+            };
+        }
+    </script>
+</body>
+</html>

@@ -13,8 +13,11 @@ import jakarta.inject.Inject;
 @ApplicationScoped
 public class MqttReceiver {
 
-    @Inject DeviceService deviceService;
-    @Inject ObjectMapper mapper;
+    @Inject
+    DeviceService deviceService;
+
+    @Inject
+    ObjectMapper mapper;
 
     // Door 1: Push events
     @Incoming("shelly-status-in")
