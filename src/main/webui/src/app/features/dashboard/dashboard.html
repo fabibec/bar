@@ -1,0 +1,64 @@
+<div class="dashboard-container p-3">
+    <h1 class="text-2xl font-bold mb-4">Dashboard</h1>
+
+    @if (authService.hasRole('pending') && !authService.hasRole('admin') && !authService.hasRole('user')) {
+    <div class="p-3 border-round bg-yellow-100 text-yellow-800 mb-4 border-1 border-yellow-200">
+        <i class="pi pi-info-circle mr-2"></i>
+        <strong>Status: Pending.</strong> Your account is currently under review by an administrator.
+    </div>
+    }
+
+    <div class="grid flex flex-wrap gap-4">
+    <!-- Climate Card -->
+    <p-card header="Climate" subheader="Live status" class="flex-grow-1 min-w-min md:w-5">
+        <div class="flex flex-column gap-4 py-2">
+            <div class="flex justify-content-between align-items-center">
+                <span class="text-secondary font-medium text-lg">Humidity</span>
+                <span class="text-4xl font-bold">{{ shService.humidity() ?? '--' }} %</span>
+            </div>
+            <div class="flex justify-content-between align-items-center">
+                <span class="text-secondary font-medium text-lg">Temperature</span>
+                <div class="flex align-items-center gap-3">
+                    <span class="text-2xl font-semibold">{{ shService.temperature() ?? '--' }}°C</span>
+                    <div class="trend-container" [style.background-color]="getTrendColor() + '20'">
+                        <i [class]="getTrendIcon()" [style.color]="getTrendColor()"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </p-card>
+
+    <!-- Heater Control -->
+    @if (authService.hasRole('smarthome_control')) {
+        <p-card header="Heater" subheader="Climate control" class="flex-grow-1 min-w-min md:w-5">
+            <div class="flex flex-column align-items-center justify-content-center py-3 gap-3">
+                <button
+                    pButton
+                    [class]="'power-button ' + (shService.heaterOn() ? 'power-on' : 'power-off')"
+                    (click)="toggleHeater(!shService.heaterOn())">
+                    <i class="pi pi-power-off text-4xl"></i>
+                </button>
+                <span class="font-bold text-lg" [style.color]="shService.heaterOn() ? '#ff9800' : 'inherit'">
+                    {{ shService.heaterOn() ? 'HEATING' : 'OFF' }}
+                </span>
+            </div>
+        </p-card>
+    }
+
+    <!-- Strichliste Card -->
+    <p-card header="Strichliste" subheader="Tally Sheet" class="flex-grow-1 min-w-min w-full cursor-pointer" routerLink="/strichliste">
+        <div class="flex justify-content-between align-items-center py-2">
+            <div class="flex align-items-center gap-3">
+                <div class="p-3 border-round bg-primary-100">
+                    <i class="pi pi-list text-primary text-2xl"></i>
+                </div>
+                <span class="text-lg font-medium">Open Tally Sheet</span>
+            </div>
+            <div class="flex align-items-center gap-2 text-secondary">
+                <span>Coming Soon</span>
+                <i class="pi pi-chevron-right"></i>
+            </div>
+        </div>
+    </p-card>
+    </div>
+</div>
