@@ -1,43 +1,27 @@
 :host {
     display: block;
+    width: 100%;
 }
 
 .top-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+
     background: var(--bg-color);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
     border-bottom: 1px solid var(--app-border);
+
     position: sticky;
     top: 0;
     z-index: 1000;
-    height: 60px;
-    display: flex;
-    align-items: center;
-    padding: 0 1.25rem;
-}
 
-.bottom-nav {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 75px;
-    /* Use a semi-transparent version of the card background for the glass effect */
-    background: rgba(255, 255, 255, 0.8);
-    backdrop-filter: blur(20px) saturate(180%);
-    -webkit-backdrop-filter: blur(20px) saturate(180%);
-    border-top: 1px solid var(--app-border);
-    z-index: 1000;
-    padding-bottom: env(safe-area-inset-bottom);
-    display: flex;
-    justify-content: space-around;
-    align-items: center;
-}
-
-/* Precise Dark Mode Overrides */
-.dark-mode .bottom-nav {
-    background: rgba(28, 28, 30, 0.8) !important;
-    border-top: 1px solid rgba(255, 255, 255, 0.1) !important;
+    /* 1. Mobile First: Make it 72px tall with a bit of padding */
+    height: 72px;
+    box-sizing: border-box;
+    padding: 0 1rem;
 }
 
 .dark-mode .top-header {
@@ -45,42 +29,14 @@
     border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
 }
 
-.nav-item {
-    text-decoration: none;
-    color: var(--text-sec);
-    width: 25%;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    align-items: center;
-    transition: all 0.3s ease;
-    gap: 4px;
+:host ::ng-deep .user-profile-popover .p-popover-content {
+    padding: 0.5rem;
 }
 
-.nav-item i {
-    font-size: 1.4rem;
-}
-
-.nav-item span {
-    font-size: 0.65rem;
-    font-weight: 700;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
-}
-
-.nav-item.active {
-    color: var(--p-primary-color);
-}
-
-.nav-item.active i {
-    transform: translateY(-2px);
-}
-
-.primary-color {
-    color: var(--p-primary-color);
-}
-
-.cursor-pointer {
-    cursor: pointer;
+/* 2. Desktop Scaling: When the screen gets wider, make the header taller! */
+@media (min-width: 768px) {
+    .top-header {
+        height: 80px;
+        padding: 0 2rem;
+    }
 }

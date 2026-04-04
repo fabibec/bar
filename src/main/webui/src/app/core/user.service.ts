@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, switchMap } from 'rxjs'; // <-- Import switchMap
 
 export interface User {
   id: string;
@@ -11,10 +11,20 @@ export interface User {
   roles: string[];
 }
 
+export interface AppRole {
+  label: string;
+  value: string;
+}
+
 @Injectable({ providedIn: 'root' })
 export class UserService {
   private http = inject(HttpClient);
   private apiUrl = '/api/users';
+
+  // 1. Fetch the dynamic roles file!
+  getAvailableRoles(): Observable<AppRole[]> {
+    return this.http.get<AppRole[]>('/roles.json');
+  }
 
   getUsers(role?: string): Observable<User[]> {
     const url = role ? `${this.apiUrl}?role=${role}` : this.apiUrl;
@@ -22,7 +32,8 @@ export class UserService {
   }
 
   assignRole(userId: string, roleName: string): Observable<void> {
-    return this.http.post<void>(`${this.apiUrl}/${userId}/roles`, roleName);
+    // Look how much cleaner this is! No JSON body required.
+    return this.http.post<void>(`${this.apiUrl}/${userId}/roles/${roleName}`, null);
   }
 
   removeRole(userId: string, roleName: string): Observable<void> {
@@ -30,23 +41,9 @@ export class UserService {
   }
 
   acceptUser(userId: string): Observable<void> {
-    // 1. Assign 'user' role
-    // 2. Remove 'pending' role
-    // For simplicity, we can do these sequentially or have a special endpoint.
-    // Let's do them here.
-    return new Observable<void>(subscriber => {
-      this.assignRole(userId, 'user').subscribe({
-        next: () => {
-          this.removeRole(userId, 'pending').subscribe({
-            next: () => {
-              subscriber.next();
-              subscriber.complete();
-            },
-            error: err => subscriber.error(err)
-          });
-        },
-        error: err => subscriber.error(err)
-      });
-    });
+    // 3. The professional "Angular Way" to chain HTTP requests
+    return this.assignRole(userId, 'base').pipe(
+      switchMap(() => this.removeRole(userId, 'pending'))
+    );
   }
 }

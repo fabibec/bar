@@ -8,9 +8,11 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 import io.quarkus.hibernate.orm.panache.PanacheEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Table;
 
 @Entity
 @JsonIgnoreProperties(ignoreUnknown = true)
+@Table(name = "switch_state")
 public class SwitchState extends PanacheEntity {
 
     @Column(name = "recorded_at", nullable = false)

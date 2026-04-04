@@ -1,18 +1,19 @@
-import { Component, signal } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { NavbarComponent } from './layout/navbar/navbar';
+import { AuthService } from './core/auth.service';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, NavbarComponent],       // <-- 2. Add it to imports
+  imports: [RouterOutlet, NavbarComponent],
   templateUrl: './app.html',
   styleUrl: './app.css'
 })
 export class App {
-  protected readonly title = signal('Smart Home'); // Let's rename it!
+  private authService = inject(AuthService);
 
-  // 3. Add the click handler
-  testClick() {
-    console.log("PrimeNG is working natively!");
+  isPendingOnly(): boolean {
+    const roles = this.authService.roles();
+    return roles.includes('pending') && !roles.includes('user') && !roles.includes('admin');
   }
 }

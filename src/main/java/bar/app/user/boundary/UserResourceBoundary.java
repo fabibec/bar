@@ -19,11 +19,10 @@ import java.util.stream.Collectors;
 @RolesAllowed("admin")
 public class UserResourceBoundary {
 
-
     @Inject
     Keycloak keycloak;
 
-    @ConfigProperty(name = "app.keycloak.realm")
+    @ConfigProperty(name = "quarkus.keycloak.admin-client.realm")
     String realmName;
 
     @GET
@@ -49,8 +48,9 @@ public class UserResourceBoundary {
     }
 
     @POST
-    @Path("/{userId}/roles")
-    public void assignRole(@PathParam("userId") String userId, String roleName) {
+    @Path("/{userId}/roles/{roleName}")
+    public void assignRole(@PathParam("userId") String userId, @PathParam("roleName") String roleName) {
+        // Now roleName is a clean, quote-free string like "admin"
         RoleRepresentation role = keycloak.realm(realmName).roles().get(roleName).toRepresentation();
         keycloak.realm(realmName).users().get(userId).roles().realmLevel().add(List.of(role));
     }

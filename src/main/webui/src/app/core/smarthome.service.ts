@@ -7,6 +7,7 @@ export interface ClimateData {
   battery: number;
   location: string;
   type: 'climate';
+  trend: 'warmer' | 'colder' | 'stable';
 }
 
 export interface SwitchData {
@@ -29,14 +30,16 @@ export class SmarthomeService {
   heaterOn = signal<boolean | null>(null);
   
   // Trend tracking
-  private lastTemp: number | null = null;
   tempTrend = signal<'warmer' | 'colder' | 'stable'>('stable');
 
   constructor() {
     // We use an effect to wait until the token is available before connecting
     effect(() => {
       const token = this.authService.token();
-      if (token && !this.socket) {
+      const roles = this.authService.roles();
+      const isPendingOnly = roles.includes('pending') && !roles.includes('user') && !roles.includes('admin');
+      
+      if (token && !isPendingOnly && !this.socket) {
         this.connect(token);
       }
     });
@@ -88,13 +91,7 @@ export class SmarthomeService {
       const climate = data as ClimateData;
       this.humidity.set(climate.humidity);
       this.battery.set(climate.battery);
-      
-      if (this.lastTemp !== null) {
-        if (climate.temperature > this.lastTemp) this.tempTrend.set('warmer');
-        else if (climate.temperature < this.lastTemp) this.tempTrend.set('colder');
-        else this.tempTrend.set('stable');
-      }
-      this.lastTemp = climate.temperature;
+      this.tempTrend.set(climate.trend || 'stable');
       this.temperature.set(climate.temperature);
     } else if (data.type === 'switch') {
       const sw = data as SwitchData;

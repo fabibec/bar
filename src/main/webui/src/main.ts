@@ -5,13 +5,15 @@ import { App } from './app/app';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { routes } from './app/app.routes';
-import { 
-  provideKeycloak, 
-  createInterceptorCondition, 
-  IncludeBearerTokenCondition, 
-  includeBearerTokenInterceptor, 
-  INCLUDE_BEARER_TOKEN_INTERCEPTOR_CONFIG 
+import {
+  provideKeycloak,
+  createInterceptorCondition,
+  IncludeBearerTokenCondition,
+  includeBearerTokenInterceptor,
+  INCLUDE_BEARER_TOKEN_INTERCEPTOR_CONFIG,
 } from 'keycloak-angular';
+import { isDevMode } from '@angular/core';
+import { provideServiceWorker } from '@angular/service-worker';
 
 const initializeApp = async () => {
   // 1. Fetch config from backend
@@ -23,7 +25,10 @@ const initializeApp = async () => {
     }
     config = await response.json();
   } catch (e) {
-    console.error('Failed to load configuration from /api/config. Using defaults or crashing...', e);
+    console.error(
+      'Failed to load configuration from /api/config. Using defaults or crashing...',
+      e,
+    );
     // Fallback or rethrow
     throw e;
   }
@@ -38,13 +43,13 @@ const initializeApp = async () => {
         config: {
           url: config.url,
           realm: config.realm,
-          clientId: config.clientId
+          clientId: config.clientId,
         },
         initOptions: {
           onLoad: 'check-sso',
           silentCheckSsoRedirectUri: window.location.origin + '/silent-check-sso.html',
-          pkceMethod: 'S256'
-        }
+          pkceMethod: 'S256',
+        },
       }),
 
       {
@@ -52,21 +57,29 @@ const initializeApp = async () => {
         useValue: [
           createInterceptorCondition<IncludeBearerTokenCondition>({
             urlPattern: /^(.*)(\/users|\/api\/.*).*$/i,
-            bearerPrefix: 'Bearer'
-          })
-        ]
+            bearerPrefix: 'Bearer',
+          }),
+        ],
       },
 
       providePrimeNG({
         theme: {
           preset: Aura,
           options: {
-            darkModeSelector: '.dark-mode'
-          }
-        }
-      })
-    ]
+            darkModeSelector: '.dark-mode',
+          },
+        },
+      }),
+      provideServiceWorker('ngsw-worker.js', {
+        enabled: !isDevMode(),
+        registrationStrategy: 'registerWhenStable:30000',
+      }),
+      provideServiceWorker('ngsw-worker.js', {
+        enabled: !isDevMode(),
+        registrationStrategy: 'registerWhenStable:30000',
+      }),
+    ],
   });
 };
 
-initializeApp().catch(err => console.error(err));
+initializeApp().catch((err) => console.error(err));

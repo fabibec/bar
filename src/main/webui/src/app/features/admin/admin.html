@@ -1,0 +1,82 @@
+<div class="admin-dashboard">
+  <p-toast></p-toast>
+
+  <div class="dashboard-header">
+    <h1>User Administration</h1>
+    <p class="subtitle">Manage system access and role assignments.</p>
+  </div>
+
+  @if (pendingUsers().length > 0) {
+    <p-card styleClass="pending-card">
+      <div class="section-title warning">
+        <i class="pi pi-exclamation-triangle"></i>
+        <h2>Requires Approval ({{ pendingUsers().length }})</h2>
+      </div>
+
+      <p-table [value]="pendingUsers()" styleClass="p-datatable-sm" [tableStyle]="{'min-width': '50rem'}">
+        <ng-template pTemplate="header">
+          <tr>
+            <th>Name</th>
+            <th>Email</th>
+            <th style="width: 150px; text-align: right;">Action</th>
+          </tr>
+        </ng-template>
+        <ng-template pTemplate="body" let-user>
+          <tr>
+            <td class="font-bold">{{ user.firstName }} {{ user.lastName }}</td>
+            <td>{{ user.email }}</td>
+            <td style="text-align: right;">
+              <p-button
+                label="Approve"
+                icon="pi pi-check"
+                severity="success"
+                size="small"
+                (onClick)="approveUser(user.id)" />
+            </td>
+          </tr>
+        </ng-template>
+      </p-table>
+    </p-card>
+  }
+
+  <p-card styleClass="users-card">
+    <div class="section-title">
+      <i class="pi pi-users"></i>
+      <h2>All Users</h2>
+    </div>
+
+    <p-table [value]="allUsers()" [responsiveLayout]="'scroll'" styleClass="p-datatable-striped">
+      <ng-template pTemplate="header">
+        <tr>
+          <th>User Info</th>
+          <th>Assigned Roles</th>
+        </tr>
+      </ng-template>
+      <ng-template pTemplate="body" let-user>
+        <tr>
+          <td>
+            <div class="user-info-cell">
+              <span class="user-name">{{ user.firstName }} {{ user.lastName }} ({{ user.username }})</span>
+              <span class="user-email">{{ user.email }}</span>
+            </div>
+          </td>
+          <td>
+            <p-multiSelect
+              [options]="availableRoles"
+              [(ngModel)]="user.roles"
+              optionLabel="label"
+              optionValue="value"
+              [showHeader]="false"
+              display="chip"
+              (onChange)="updateUserRoles(user)"
+              appendTo="body"
+              placeholder="Select roles..."
+              styleClass="role-dropdown">
+            </p-multiSelect>
+          </td>
+        </tr>
+      </ng-template>
+    </p-table>
+  </p-card>
+
+</div>

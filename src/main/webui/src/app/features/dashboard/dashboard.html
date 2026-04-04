@@ -1,64 +1,89 @@
-<div class="dashboard-container p-3">
-    <h1 class="text-2xl font-bold mb-4">Dashboard</h1>
+<div class="p-3">
+  <div class="grid-layout">
+    <!-- Climate Tile -->
+    <div class="dashboard-tile">
+        <div class="tile-header-overlay">
+            <span class="tile-label">Climate</span>
+            <div [class]="getLiveIndicatorClass()" [style.background-color]="getLiveIndicatorColor()"></div>
+        </div>
 
-    @if (authService.hasRole('pending') && !authService.hasRole('admin') && !authService.hasRole('user')) {
-    <div class="p-3 border-round bg-yellow-100 text-yellow-800 mb-4 border-1 border-yellow-200">
-        <i class="pi pi-info-circle mr-2"></i>
-        <strong>Status: Pending.</strong> Your account is currently under review by an administrator.
-    </div>
-    }
-
-    <div class="grid flex flex-wrap gap-4">
-    <!-- Climate Card -->
-    <p-card header="Climate" subheader="Live status" class="flex-grow-1 min-w-min md:w-5">
-        <div class="flex flex-column gap-4 py-2">
-            <div class="flex justify-content-between align-items-center">
-                <span class="text-secondary font-medium text-lg">Humidity</span>
-                <span class="text-4xl font-bold">{{ shService.humidity() ?? '--' }} %</span>
-            </div>
-            <div class="flex justify-content-between align-items-center">
-                <span class="text-secondary font-medium text-lg">Temperature</span>
-                <div class="flex align-items-center gap-3">
-                    <span class="text-2xl font-semibold">{{ shService.temperature() ?? '--' }}°C</span>
-                    <div class="trend-container" [style.background-color]="getTrendColor() + '20'">
-                        <i [class]="getTrendIcon()" [style.color]="getTrendColor()"></i>
+        <div class="absolute top-[3rem] left-5 right-5 flex flex-col gap-1">
+            <!-- Temperature -->
+            <div class="flex flex-col">
+                <div class="flex items-center gap-2">
+                    <div class="flex items-baseline">
+                        <span class="text-5xl font-extrabold tracking-tighter text-[var(--text-main)] leading-none">{{ shService.temperature() ?? '--' }}</span>
+                        <span class="text-lg font-bold text-[var(--text-sec)] ml-1">°C</span>
+                    </div>
+                    <div class="flex items-center justify-center w-7 h-7 rounded-full shadow-sm border" [style.background-color]="getTrendColor() + '15'" [style.border-color]="getTrendColor() + '30'">
+                        <i [class]="getTrendIcon()" [style.color]="getTrendColor()" class="text-[0.7rem] font-bold"></i>
                     </div>
                 </div>
             </div>
-        </div>
-    </p-card>
 
-    <!-- Heater Control -->
+            <!-- Humidity -->
+            <div class="flex flex-col mt-2">
+                <span class="text-[0.65rem] font-bold text-[var(--text-sec)] uppercase tracking-widest mb-0.5">Humidity</span>
+                <div class="flex items-baseline">
+                    <span class="text-xl font-bold tracking-tight text-[var(--text-main)] leading-none">{{ shService.humidity() ?? '--' }}</span>
+                    <span class="text-xs font-bold text-[var(--text-sec)] ml-0.5">%</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Heater Tile -->
     @if (authService.hasRole('smarthome_control')) {
-        <p-card header="Heater" subheader="Climate control" class="flex-grow-1 min-w-min md:w-5">
-            <div class="flex flex-column align-items-center justify-content-center py-3 gap-3">
-                <button
-                    pButton
-                    [class]="'power-button ' + (shService.heaterOn() ? 'power-on' : 'power-off')"
-                    (click)="toggleHeater(!shService.heaterOn())">
-                    <i class="pi pi-power-off text-4xl"></i>
-                </button>
-                <span class="font-bold text-lg" [style.color]="shService.heaterOn() ? '#ff9800' : 'inherit'">
-                    {{ shService.heaterOn() ? 'HEATING' : 'OFF' }}
+        <div class="dashboard-tile heater-tile clickable" [class.is-active]="shService.heaterOn()" (click)="toggleHeater(!shService.heaterOn())">
+            <div class="tile-header-overlay relative z-10">
+                <span class="tile-label" [class.text-white]="shService.heaterOn()">Heater</span>
+                <div class="status-dot" [class.on]="shService.heaterOn()"></div>
+            </div>
+
+            <!-- PERFECT CENTER CONTAINER -->
+            <div class="hero-icon-container">
+                <i class="pi pi-power-off hero-icon" [class.active]="shService.heaterOn()"></i>
+            </div>
+
+            <div class="tile-footer-overlay relative z-10">
+                <span class="status-text uppercase tracking-widest font-bold" [class.text-white]="shService.heaterOn()">
+                    {{ shService.heaterOn() ? 'Active' : 'Off' }}
                 </span>
             </div>
-        </p-card>
+            <div class="tile-bg-fill"></div>
+        </div>
     }
 
-    <!-- Strichliste Card -->
-    <p-card header="Strichliste" subheader="Tally Sheet" class="flex-grow-1 min-w-min w-full cursor-pointer" routerLink="/strichliste">
-        <div class="flex justify-content-between align-items-center py-2">
-            <div class="flex align-items-center gap-3">
-                <div class="p-3 border-round bg-primary-100">
-                    <i class="pi pi-list text-primary text-2xl"></i>
-                </div>
-                <span class="text-lg font-medium">Open Tally Sheet</span>
+    <!-- Tally Sheet Tile -->
+    <div class="dashboard-tile service-tile clickable" routerLink="/strichliste">
+        <div class="tile-header-overlay">
+            <span class="tile-label">Service</span>
+        </div>
+
+        <div class="hero-icon-container">
+            <i class="pi pi-list hero-icon service-icon"></i>
+        </div>
+
+        <div class="tile-footer-overlay">
+            <span class="status-text uppercase tracking-widest font-bold">Strichliste</span>
+        </div>
+    </div>
+
+    <!-- Admin Tile -->
+    @if (authService.hasRole('admin')) {
+        <div class="dashboard-tile admin-tile clickable" routerLink="/admin">
+            <div class="tile-header-overlay">
+                <span class="tile-label">System</span>
             </div>
-            <div class="flex align-items-center gap-2 text-secondary">
-                <span>Coming Soon</span>
-                <i class="pi pi-chevron-right"></i>
+
+            <div class="hero-icon-container">
+                <i class="pi pi-cog hero-icon admin-icon"></i>
+            </div>
+
+            <div class="tile-footer-overlay">
+                <span class="status-text uppercase tracking-widest font-bold">Admin</span>
             </div>
         </div>
-    </p-card>
-    </div>
+    }
+  </div>
 </div>

@@ -48,6 +48,7 @@ public class DeviceService {
     public void processClimateUpdate(String location, ClimateSensorState state) {
         state.location = location;
         state.persist(); // TimescaleDB
+        state.calculateAndSetTrend();
         webSocket.broadcast(state);
     }
 

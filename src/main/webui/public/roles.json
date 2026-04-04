@@ -1,0 +1,6 @@
+[
+  { "label": "Admin", "value": "admin" },
+  { "label": "Climate Control", "value": "smarthome_control" },
+  { "label": "Base User", "value": "base" },
+  { "label": "Pending", "value": "pending" }
+]

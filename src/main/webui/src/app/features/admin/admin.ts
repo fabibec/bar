@@ -1,126 +1,106 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { UserService, User } from '../../core/user.service';
+import { UserService, User, AppRole } from '../../core/user.service';
 import { TableModule } from 'primeng/table';
 import { ButtonModule } from 'primeng/button';
 import { CardModule } from 'primeng/card';
-import { TagModule } from 'primeng/tag';
 import { MultiSelectModule } from 'primeng/multiselect';
 import { FormsModule } from '@angular/forms';
 import { ToastModule } from 'primeng/toast';
 import { MessageService } from 'primeng/api';
+import { TagModule } from 'primeng/tag';
 
 @Component({
   selector: 'app-admin',
   standalone: true,
-  imports: [CommonModule, TableModule, ButtonModule, CardModule, TagModule, MultiSelectModule, FormsModule, ToastModule],
+  imports: [CommonModule, TableModule, ButtonModule, CardModule, MultiSelectModule, FormsModule, ToastModule, TagModule],
   providers: [MessageService],
-  template: `
-    <div class="p-3">
-      <h1 class="text-2xl font-bold mb-4">Admin Dashboard</h1>
-      <p-toast></p-toast>
-
-      <!-- Pending Users Cards -->
-      @if (pendingUsers().length > 0) {
-        <h2 class="text-xl font-semibold mb-3">Pending Approvals ({{ pendingUsers().length }})</h2>
-        <div class="flex flex-column gap-3 mb-5">
-            @for (user of pendingUsers(); track user.id) {
-                <p-card>
-                    <div class="flex justify-content-between align-items-center">
-                        <div class="flex flex-column">
-                            <span class="font-bold text-lg">{{ user.firstName }} {{ user.lastName }}</span>
-                            <span class="text-secondary text-sm">{{ user.email }}</span>
-                        </div>
-                        <p-button icon="pi pi-check" label="Approve" severity="success" (onClick)="approveUser(user.id)" [rounded]="true"></p-button>
-                    </div>
-                </p-card>
-            }
-        </div>
-      }
-
-      <!-- All Users Management -->
-      <h2 class="text-xl font-semibold mb-3">User Management</h2>
-      <p-table [value]="allUsers()" [responsiveLayout]="'stack'" breakpoint="960px" styleClass="p-datatable-sm">
-        <ng-template pTemplate="header">
-          <tr>
-            <th>User</th>
-            <th>Roles</th>
-            <th style="width: 50px"></th>
-          </tr>
-        </ng-template>
-        <ng-template pTemplate="body" let-user>
-          <tr>
-            <td>
-                <div class="flex flex-column">
-                    <span class="font-bold">{{ user.username }}</span>
-                    <span class="text-xs text-secondary">{{ user.email }}</span>
-                </div>
-            </td>
-            <td>
-                <p-multiSelect 
-                    [options]="availableRoles" 
-                    [(ngModel)]="user.roles" 
-                    [showHeader]="false"
-                    [display]="'chip'"
-                    (onPanelHide)="updateUserRoles(user)"
-                    appendTo="body"
-                    placeholder="Assign roles">
-                </p-multiSelect>
-            </td>
-            <td>
-                <!-- Extra actions could go here -->
-            </td>
-          </tr>
-        </ng-template>
-      </p-table>
-    </div>
-  `,
-  styles: [`
-    :host ::ng-deep .p-multiselect {
-        width: 100%;
-        min-width: 150px;
-    }
-  `]
+  templateUrl: './admin.html',
+  styleUrl: './admin.css'
 })
 export class AdminComponent implements OnInit {
   private userService = inject(UserService);
   private messageService = inject(MessageService);
+  private pristineRoles = new Map<string, string[]>();
 
   pendingUsers = signal<User[]>([]);
   allUsers = signal<User[]>([]);
 
-  availableRoles = [
-    { label: 'User', value: 'user' },
-    { label: 'Admin', value: 'admin' },
-    { label: 'Climate Control', value: 'smarthome_control' },
-    { label: 'Pending', value: 'pending' }
-  ];
+  // 1. Start as an empty array instead of hardcoded
+  availableRoles: AppRole[] = [];
 
   ngOnInit() {
-    this.loadData();
+    // 2. Load the roles from the file FIRST
+    this.userService.getAvailableRoles().subscribe(roles => {
+      this.availableRoles = roles;
+      this.loadData(); // 3. THEN load the users once we know what roles to look for
+    });
   }
 
   loadData() {
-    this.userService.getUsers('pending').subscribe(users => this.pendingUsers.set(users));
-    this.userService.getUsers().subscribe(users => this.allUsers.set(users));
+    const managedRoles = this.availableRoles.map(r => r.value);
+
+    this.userService.getUsers('pending').subscribe(users => {
+      users.forEach(u => u.roles = u.roles.filter(r => managedRoles.includes(r)));
+      this.pendingUsers.set(users);
+    });
+
+    this.userService.getUsers().subscribe(users => {
+      users.forEach(u => {
+        u.roles = u.roles.filter(r => managedRoles.includes(r));
+        this.pristineRoles.set(u.id, [...u.roles]);
+      });
+      this.allUsers.set(users);
+    });
   }
 
   approveUser(userId: string) {
     this.userService.acceptUser(userId).subscribe({
       next: () => {
-        this.messageService.add({ severity: 'success', summary: 'Approved', detail: 'User is now a member' });
-        this.loadData();
+        this.messageService.add({ severity: 'success', summary: 'Approved', detail: 'User has been approved.' });
+        this.loadData(); // Reload both lists so they move from Pending -> All Users
       },
-      error: () => this.messageService.add({ severity: 'error', summary: 'Error', detail: 'Could not approve user' })
+      error: () => this.messageService.add({ severity: 'error', summary: 'Error', detail: 'Could not approve user.' })
     });
   }
 
   updateUserRoles(user: User) {
-    // This is a bit tricky with the current API (one call per role).
-    // For now, let's just log it or implement a more robust sync.
-    // Ideally, we'd have a 'PUT /users/{id}/roles' that takes the full list.
-    console.log('Syncing roles for', user.username, user.roles);
-    this.messageService.add({ severity: 'info', summary: 'Updating', detail: 'User roles updated' });
-    // In a real app, you'd diff the roles and call add/remove for each difference.
+    // 1. Get the old roles (from our memory bank) and the new roles (from the dropdown)
+    const previousRoles = this.pristineRoles.get(user.id) || [];
+    let currentRoles = [...user.roles];
+
+    // Auto-remove 'pending' if any other role is assigned
+    const hasNonPendingRole = currentRoles.some(r => r !== 'pending');
+    if (hasNonPendingRole && currentRoles.includes('pending')) {
+        currentRoles = currentRoles.filter(r => r !== 'pending');
+        user.roles = currentRoles; // Update UI
+    }
+
+    // 2. Figure out exactly which boxes were checked or unchecked
+    const rolesToAdd = currentRoles.filter(r => !previousRoles.includes(r));
+    const rolesToRemove = previousRoles.filter(r => !currentRoles.includes(r));
+
+    // 3. Fire off the API POST requests for any new checkmarks
+    rolesToAdd.forEach(role => {
+      this.userService.assignRole(user.id, role).subscribe({
+        error: () => this.messageService.add({severity: 'error', summary: 'Error', detail: `Failed to add ${role}`})
+      });
+    });
+
+    // 4. Fire off the API DELETE requests for any removed checkmarks
+    rolesToRemove.forEach(role => {
+      this.userService.removeRole(user.id, role).subscribe({
+        error: () => this.messageService.add({severity: 'error', summary: 'Error', detail: `Failed to remove ${role}`})
+      });
+    });
+
+    // 5. Update our memory bank so the next click compares correctly
+    this.pristineRoles.set(user.id, [...currentRoles]);
+    this.messageService.add({ severity: 'success', summary: 'Saved', detail: `Roles updated for ${user.username}` });
+
+    // 6. If you added or removed "pending", refresh the lists to move the user between tables!
+    if (rolesToAdd.includes('pending') || rolesToRemove.includes('pending')) {
+      setTimeout(() => this.loadData(), 300); // Tiny delay to let Keycloak save before fetching
+    }
   }
 }
