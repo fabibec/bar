@@ -48,7 +48,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ghcr.io/bar-webapp
           tags: |
             type=ref,event=branch
             type=raw,value={{date 'YYYY-MM-DD'}}
