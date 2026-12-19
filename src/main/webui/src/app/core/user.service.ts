@@ -1,49 +1,41 @@
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
-import { Observable, switchMap } from 'rxjs'; // <-- Import switchMap
+import type { Observable } from 'rxjs';
+import type {
+  AppRole,
+  ApproveUserRequest,
+  DirectoryUserDto,
+  UpdateRolesRequest,
+  UpdateUserRequest,
+  UserDto,
+} from './api.models';
 
-export interface User {
-  id: string;
-  username: string;
-  email: string;
-  firstName: string;
-  lastName: string;
-  roles: string[];
-}
-
-export interface AppRole {
-  label: string;
-  value: string;
-}
-
-@Injectable({ providedIn: 'root' })
+@Injectable({
+  providedIn: 'root',
+})
 export class UserService {
-  private http = inject(HttpClient);
-  private apiUrl = '/api/users';
+  private readonly http = inject(HttpClient);
 
-  // 1. Fetch the dynamic roles file!
-  getAvailableRoles(): Observable<AppRole[]> {
-    return this.http.get<AppRole[]>('/roles.json');
+  listDirectory(): Observable<DirectoryUserDto[]> {
+    return this.http.get<DirectoryUserDto[]>('/api/users/directory');
   }
 
-  getUsers(role?: string): Observable<User[]> {
-    const url = role ? `${this.apiUrl}?role=${role}` : this.apiUrl;
-    return this.http.get<User[]>(url);
+  listUsers(role?: AppRole): Observable<UserDto[]> {
+    const params = role ? new HttpParams().set('role', role) : undefined;
+    return this.http.get<UserDto[]>('/api/users', { params });
   }
 
-  assignRole(userId: string, roleName: string): Observable<void> {
-    // Look how much cleaner this is! No JSON body required.
-    return this.http.post<void>(`${this.apiUrl}/${userId}/roles/${roleName}`, null);
+  approveUser(userId: number, extraRoles: AppRole[] = []): Observable<UserDto> {
+    const body: ApproveUserRequest = extraRoles.length > 0 ? { roles: extraRoles } : {};
+    return this.http.post<UserDto>(`/api/users/${userId}/approve`, body);
   }
 
-  removeRole(userId: string, roleName: string): Observable<void> {
-    return this.http.delete<void>(`${this.apiUrl}/${userId}/roles/${roleName}`);
+  updateRoles(userId: number, roles: AppRole[]): Observable<UserDto> {
+    const body: UpdateRolesRequest = { roles };
+    return this.http.put<UserDto>(`/api/users/${userId}/roles`, body);
   }
 
-  acceptUser(userId: string): Observable<void> {
-    // 3. The professional "Angular Way" to chain HTTP requests
-    return this.assignRole(userId, 'base').pipe(
-      switchMap(() => this.removeRole(userId, 'pending'))
-    );
+  updateUser(userId: number, patch: UpdateUserRequest): Observable<UserDto> {
+    return this.http.patch<UserDto>(`/api/users/${userId}`, patch);
   }
 }

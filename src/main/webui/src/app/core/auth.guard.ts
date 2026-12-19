@@ -1,45 +1,61 @@
 import { inject } from '@angular/core';
-import { Router, CanActivateFn } from '@angular/router';
+import { type CanActivateFn, Router } from '@angular/router';
+import type { AppRole } from './api.models';
 import { AuthService } from './auth.service';
-import Keycloak from 'keycloak-js';
 
-export const authGuard: CanActivateFn = async (route) => {
-  const authService = inject(AuthService);
+export const authGuard: CanActivateFn = (_route, state) => {
+  const auth = inject(AuthService);
   const router = inject(Router);
-  const keycloak = inject(Keycloak);
 
-  if (keycloak.authenticated) {
-    if (authService.roles().length === 0) {
-        authService.roles.set(keycloak.realmAccess?.roles || []);
-        authService.isAuthenticated.set(true);
-    }
-
-    if (authService.hasRole('pending') && !authService.hasRole('user') && !authService.hasRole('admin')) {
-      const targetUrl = route.url.map(segment => segment.path).join('/');
-      if (targetUrl === 'dashboard' || targetUrl === 'pending') {
-        return true;
-      }
-      
-      router.navigate(['/dashboard']);
-      return false;
-    }
-    return true;
+  if (!auth.isAuthenticated()) {
+    return router.createUrlTree(['/login']);
   }
 
-  authService.login();
-  return false;
+  const targetPath = state.url.split('?')[0];
+
+  if (auth.isPendingOnly()) {
+    return targetPath === '/pending' ? true : router.createUrlTree(['/pending']);
+  }
+
+  if (targetPath === '/pending') {
+    return router.createUrlTree([auth.defaultRouteForCurrentUser()]);
+  }
+
+  if (auth.isKioskOnly() && targetPath !== '/kiosk') {
+    return router.createUrlTree(['/kiosk']);
+  }
+
+  return true;
 };
 
-export const roleGuard = (role: string): CanActivateFn => {
-  return async () => {
-    const authService = inject(AuthService);
+export const roleGuard =
+  (...allowedRoles: AppRole[]): CanActivateFn =>
+  () => {
+    const auth = inject(AuthService);
     const router = inject(Router);
 
-    if (authService.hasRole(role)) {
+    if (!auth.isAuthenticated()) {
+      return router.createUrlTree(['/login']);
+    }
+
+    if (auth.isPendingOnly()) {
+      return router.createUrlTree(['/pending']);
+    }
+
+    if (auth.hasAnyRole(...allowedRoles)) {
       return true;
     }
 
-    router.navigate(['/']);
-    return false;
+    return router.createUrlTree([auth.isKioskOnly() ? '/kiosk' : '/dashboard']);
   };
+
+export const guestGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+
+  if (!auth.isAuthenticated()) {
+    return true;
+  }
+
+  return router.createUrlTree([auth.defaultRouteForCurrentUser()]);
 };

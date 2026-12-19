@@ -2,6 +2,7 @@
 # 1. Environment Secrets
 # =========================
 .env
+wireguard/wg0.conf
 
 # =========================
 # 2. Quarkus & Maven
@@ -39,3 +40,4 @@ yarn-error.log
 *.swp
 .DS_Store
 Thumbs.db
+.jqwik-database

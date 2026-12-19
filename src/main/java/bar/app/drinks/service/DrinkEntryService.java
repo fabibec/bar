@@ -1,0 +1,245 @@
+package bar.app.drinks.service;
+
+import bar.app.activity.service.ActivityService;
+import bar.app.common.AppException;
+import bar.app.drinks.dto.DrinkEntryDTO;
+import bar.app.drinks.dto.DrinkEntryRequests.CreateDrinkEntryRequest;
+import bar.app.drinks.entity.Drink;
+import bar.app.drinks.entity.DrinkEntry;
+import bar.app.drinks.service.DrinkEntryValidation.ValidatedEntryInput;
+import bar.app.user.entity.AppUser;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
+import jakarta.transaction.Transactional;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.jboss.logging.Logger;
+
+@ApplicationScoped
+public class DrinkEntryService {
+
+  private static final Logger LOG = Logger.getLogger(DrinkEntryService.class);
+
+  private final EntityManager em;
+  private final ActivityService activityService;
+
+  @Inject
+  public DrinkEntryService(EntityManager em, ActivityService activityService) {
+    this.em = em;
+    this.activityService = activityService;
+  }
+
+  public record ResolvedLineItem(String label, int unitPriceCents, int totalCents) {}
+
+  @Transactional
+  public DrinkEntryDTO createEntry(CreateDrinkEntryRequest request, AppUser caller) {
+    ValidatedEntryInput input = DrinkEntryValidation.validateCreateRequest(request, caller);
+
+    AppUser target = AppUser.findById(input.targetUserId());
+    DrinkEntryValidation.validateTargetUser(target);
+
+    Drink drink = null;
+    if (input.drinkId() != null) {
+      drink = Drink.findById(input.drinkId());
+    }
+    ResolvedLineItem lineItem = resolveLineItem(input, drink);
+
+    DrinkEntry entry = new DrinkEntry();
+    entry.targetUserId = target.id;
+    entry.actorUserId = caller.id;
+    entry.drinkId = drink == null ? null : drink.id;
+    entry.label = lineItem.label();
+    entry.quantity = input.quantity();
+    entry.unitPriceCents = lineItem.unitPriceCents();
+    entry.totalCents = lineItem.totalCents();
+    entry.source = input.source();
+    entry.note = input.note();
+    entry.createdAt = Instant.now();
+    entry.persist();
+
+    String action = entry.quantity > 0 ? "ADD" : "REMOVE";
+    String summary =
+        formatEntrySummary(caller.displayName, target.displayName, entry.quantity, entry.label);
+    String metadata =
+        "{\"entryId\":"
+            + entry.id
+            + ",\"quantity\":"
+            + entry.quantity
+            + ",\"unitPriceCents\":"
+            + entry.unitPriceCents
+            + ",\"totalCents\":"
+            + entry.totalCents
+            + "}";
+    activityService.record("DRINK", action, caller.id, target.id, summary, entry.source, metadata);
+
+    LOG.infof(
+        "event=drink_entry_created entryId=%d actorUserId=%d targetUserId=%d quantity=%d totalCents=%d source=%s",
+        entry.id, caller.id, target.id, entry.quantity, entry.totalCents, entry.source);
+
+    return toDTO(entry, target.displayName, caller.displayName);
+  }
+
+  public List<DrinkEntryDTO> listEntries(
+      String rawUserId, String rawFrom, String rawTo, boolean onlyOpen, String rawLimit) {
+    Long userId =
+        DrinkEntryValidation.parseOptionalPositiveId(rawUserId, "invalid_user_id", "userId");
+    Instant from = DrinkEntryValidation.parseInstant(rawFrom, "from");
+    Instant to = DrinkEntryValidation.parseInstant(rawTo, "to");
+    DrinkEntryValidation.validateDateRange(from, to);
+    int limit = DrinkEntryValidation.parseLimit(rawLimit, DrinkEntryValidation.DEFAULT_LIST_LIMIT);
+
+    StringBuilder jpql = new StringBuilder("SELECT e FROM DrinkEntry e WHERE e.deletedAt IS NULL");
+    Map<String, Object> params = new HashMap<>();
+
+    if (userId != null) {
+      jpql.append(" AND e.targetUserId = :userId");
+      params.put("userId", userId);
+    }
+    if (from != null) {
+      jpql.append(" AND e.createdAt >= :from");
+      params.put("from", from);
+    }
+    if (to != null) {
+      jpql.append(" AND e.createdAt <= :to");
+      params.put("to", to);
+    }
+    if (onlyOpen) {
+      jpql.append(" AND e.invoiceId IS NULL");
+    }
+
+    jpql.append(" ORDER BY e.createdAt DESC, e.id DESC");
+
+    TypedQuery<DrinkEntry> query = em.createQuery(jpql.toString(), DrinkEntry.class);
+    params.forEach(query::setParameter);
+    query.setMaxResults(limit);
+
+    List<DrinkEntry> rows = query.getResultList();
+    Map<Long, String> displayNames = loadDisplayNames(rows);
+
+    return rows.stream()
+        .map(e -> toDTO(e, displayNames.get(e.targetUserId), displayNames.get(e.actorUserId)))
+        .toList();
+  }
+
+  @Transactional
+  public void deleteEntry(Long id, AppUser caller) {
+    CatalogValidation.requirePositiveId(id, "invalid_entry_id", "Entry ID");
+    DrinkEntry entry = DrinkEntry.findById(id);
+    if (entry == null || entry.deletedAt != null) {
+      throw AppException.notFound("entry_not_found", "Drink entry not found");
+    }
+
+    Instant now = Instant.now();
+    DrinkEntryValidation.assertCanDelete(caller, entry, now);
+
+    entry.deletedAt = now;
+    entry.deletedBy = caller.id;
+
+    AppUser target = AppUser.findById(entry.targetUserId);
+    String targetName = target == null ? ("User #" + entry.targetUserId) : target.displayName;
+    String summary = formatUndoSummary(caller.displayName, targetName, entry.quantity, entry.label);
+    String metadata = "{\"entryId\":" + entry.id + ",\"quantity\":" + entry.quantity + "}";
+    activityService.record(
+        "DRINK", "UNDO", caller.id, entry.targetUserId, summary, entry.source, metadata);
+
+    LOG.infof(
+        "event=drink_entry_deleted entryId=%d actorUserId=%d targetUserId=%d",
+        entry.id, caller.id, entry.targetUserId);
+  }
+
+  public static ResolvedLineItem resolveLineItem(ValidatedEntryInput input, Drink drink) {
+    String label;
+    int unitPriceCents;
+    if (input.drinkId() != null) {
+      if (drink == null) {
+        throw AppException.notFound("drink_not_found", "Drink not found");
+      }
+      if (!drink.active) {
+        throw AppException.badRequest("drink_inactive", "Drink is currently inactive");
+      }
+      label = drink.name;
+      unitPriceCents = drink.priceCents;
+    } else {
+      label = input.customLabel();
+      unitPriceCents = input.customPriceCents();
+    }
+    int totalCents;
+    try {
+      totalCents = Math.multiplyExact(input.quantity(), unitPriceCents);
+    } catch (ArithmeticException ex) {
+      throw AppException.badRequest("price_overflow", "Total amount overflows supported range");
+    }
+    return new ResolvedLineItem(label, unitPriceCents, totalCents);
+  }
+
+  public static String formatEntrySummary(
+      String actorDisplayName, String targetDisplayName, int quantity, String label) {
+    String verb = quantity > 0 ? "eingetragen" : "entfernt";
+    return actorDisplayName
+        + " hat "
+        + targetDisplayName
+        + " "
+        + Math.abs(quantity)
+        + "× "
+        + label
+        + " "
+        + verb;
+  }
+
+  public static String formatUndoSummary(
+      String actorDisplayName, String targetDisplayName, int quantity, String label) {
+    return actorDisplayName
+        + " hat Eintrag von "
+        + targetDisplayName
+        + " ("
+        + Math.abs(quantity)
+        + "× "
+        + label
+        + ") storniert";
+  }
+
+  private Map<Long, String> loadDisplayNames(List<DrinkEntry> rows) {
+    Set<Long> userIds = new HashSet<>();
+    for (DrinkEntry row : rows) {
+      userIds.add(row.targetUserId);
+      userIds.add(row.actorUserId);
+    }
+    if (userIds.isEmpty()) {
+      return Map.of();
+    }
+    List<AppUser> users =
+        em.createQuery("SELECT u FROM AppUser u WHERE u.id IN :ids", AppUser.class)
+            .setParameter("ids", userIds)
+            .getResultList();
+    Map<Long, String> map = new HashMap<>(users.size());
+    for (AppUser user : users) {
+      map.put(user.id, user.displayName);
+    }
+    return map;
+  }
+
+  private static DrinkEntryDTO toDTO(
+      DrinkEntry e, String targetDisplayName, String actorDisplayName) {
+    return new DrinkEntryDTO(
+        e.id,
+        e.targetUserId,
+        targetDisplayName,
+        e.actorUserId,
+        actorDisplayName,
+        e.drinkId,
+        e.label,
+        e.quantity,
+        e.unitPriceCents,
+        e.totalCents,
+        e.source,
+        e.note,
+        e.invoiceId,
+        e.createdAt);
+  }
+}

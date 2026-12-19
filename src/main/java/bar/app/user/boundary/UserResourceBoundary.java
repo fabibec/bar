@@ -1,70 +1,73 @@
 package bar.app.user.boundary;
 
+import bar.app.common.AppException;
+import bar.app.user.entity.ApproveUserRequest;
+import bar.app.user.entity.DirectoryUserDTO;
+import bar.app.user.entity.UpdateRolesRequest;
+import bar.app.user.entity.UpdateUserRequest;
 import bar.app.user.entity.UserDTO;
+import bar.app.user.service.UserService;
 import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.*;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.PATCH;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.PUT;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.MediaType;
-import org.eclipse.microprofile.config.inject.ConfigProperty;
-import org.keycloak.admin.client.Keycloak;
-import org.keycloak.representations.idm.RoleRepresentation;
-import org.keycloak.representations.idm.UserRepresentation;
-
 import java.util.List;
-import java.util.stream.Collectors;
 
 @Path("/api/users")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
-@RolesAllowed("admin")
 public class UserResourceBoundary {
 
-    @Inject
-    Keycloak keycloak;
+  private final UserService userService;
 
-    @ConfigProperty(name = "quarkus.keycloak.admin-client.realm")
-    String realmName;
+  @Inject
+  public UserResourceBoundary(UserService userService) {
+    this.userService = userService;
+  }
 
-    @GET
-    public List<UserDTO> listUsers(@QueryParam("role") String roleName) {
-        List<UserRepresentation> users;
+  @GET
+  @Path("/directory")
+  @RolesAllowed({"member", "kiosk", "treasurer", "admin"})
+  public List<DirectoryUserDTO> directory() {
+    return userService.listDirectoryUsers();
+  }
 
-        if (roleName != null && !roleName.isEmpty()) {
-            users = keycloak.realm(realmName).roles().get(roleName).getUserMembers();
-        } else {
-            users = keycloak.realm(realmName).users().list();
-        }
+  @GET
+  @RolesAllowed({"admin", "treasurer"})
+  public List<UserDTO> list(@QueryParam("role") String role) {
+    return userService.listUsers(role);
+  }
 
-        return users.stream()
-                .map(u -> new UserDTO(
-                        u.getId(),
-                        u.getUsername(),
-                        u.getEmail(),
-                        u.getFirstName(),
-                        u.getLastName(),
-                        getUserRoles(u.getId())
-                ))
-                .collect(Collectors.toList());
+  @POST
+  @Path("/{id}/approve")
+  @RolesAllowed("admin")
+  public UserDTO approve(@PathParam("id") Long id, ApproveUserRequest request) {
+    List<String> extraRoles = request == null ? null : request.roles();
+    return userService.approveUser(id, extraRoles);
+  }
+
+  @PUT
+  @Path("/{id}/roles")
+  @RolesAllowed("admin")
+  public UserDTO updateRoles(@PathParam("id") Long id, UpdateRolesRequest request) {
+    if (request == null) {
+      throw AppException.badRequest("invalid_roles", "Request body with roles is required");
     }
+    return userService.updateRoles(id, request.roles());
+  }
 
-    @POST
-    @Path("/{userId}/roles/{roleName}")
-    public void assignRole(@PathParam("userId") String userId, @PathParam("roleName") String roleName) {
-        // Now roleName is a clean, quote-free string like "admin"
-        RoleRepresentation role = keycloak.realm(realmName).roles().get(roleName).toRepresentation();
-        keycloak.realm(realmName).users().get(userId).roles().realmLevel().add(List.of(role));
-    }
-
-    @DELETE
-    @Path("/{userId}/roles/{roleName}")
-    public void removeRole(@PathParam("userId") String userId, @PathParam("roleName") String roleName) {
-        RoleRepresentation role = keycloak.realm(realmName).roles().get(roleName).toRepresentation();
-        keycloak.realm(realmName).users().get(userId).roles().realmLevel().remove(List.of(role));
-    }
-
-    private List<String> getUserRoles(String userId) {
-        return keycloak.realm(realmName).users().get(userId).roles().realmLevel().listAll().stream()
-                .map(RoleRepresentation::getName)
-                .collect(Collectors.toList());
-    }
+  @PATCH
+  @Path("/{id}")
+  @RolesAllowed("admin")
+  public UserDTO updateUser(@PathParam("id") Long id, UpdateUserRequest request) {
+    return userService.updateUser(id, request);
+  }
 }

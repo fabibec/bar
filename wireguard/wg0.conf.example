@@ -1,0 +1,26 @@
+# Copy this template to wireguard/wg0.conf, fill in real values, and run:
+#   chmod 600 wireguard/wg0.conf
+# NEVER commit wireguard/wg0.conf to Git.
+#
+# Dedicated server peer setup (do NOT reuse the laptop FW13_Fabi private key or IP):
+#   1. On the server (or offline):
+#        wg genkey | tee server.key | wg pubkey > server.pub
+#        wg genpsk > server.psk
+#   2. In Home Assistant WireGuard add-on / VPN server config, add a new peer
+#      modeled after FW13_Fabi with a unique AllowedIPs address (e.g. 10.8.0.x/32),
+#      the generated server.pub, and server.psk.
+#   3. Copy server.key into PrivateKey, server.psk into PresharedKey, the VPN server's
+#      public key into PublicKey, and the unique peer address into Address below.
+#   4. AllowedIPs matches shelly-wall-dashboard/packages/wireguard.yaml so the backend
+#      can reach the Shelly device on the bar LAN without routing all container traffic.
+
+[Interface]
+PrivateKey = <REPLACE_WITH_DEDICATED_SERVER_PEER_PRIVATE_KEY>
+Address = 10.8.0.<UNIQUE_PEER_OCTET>/32
+
+[Peer]
+PublicKey = <REPLACE_WITH_VPN_SERVER_PUBLIC_KEY>
+PresharedKey = <REPLACE_WITH_DEDICATED_SERVER_PEER_PRESHARED_KEY>
+Endpoint = <VPN_SERVER_HOST>:<VPN_SERVER_PORT>
+AllowedIPs = 10.8.0.0/24, 192.168.200.0/24, 172.30.0.53/32
+PersistentKeepalive = 25

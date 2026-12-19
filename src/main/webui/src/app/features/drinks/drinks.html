@@ -1,0 +1,307 @@
+<section class="space-y-5">
+  <header class="flex items-center justify-between gap-3">
+    <div>
+      <h1 class="text-[28px] font-bold tracking-tight text-[var(--text)]">Strichliste</h1>
+      <p class="text-[13px] text-[var(--text-muted)]">1 Tipp bucht sofort · 5 s Rückgängig</p>
+    </div>
+    <button
+      z-button
+      variant="secondary"
+      size="sm"
+      type="button"
+      data-testid="open-custom-entry"
+      (click)="openCustomDialog()"
+    >
+      <lucide-icon [img]="icons.plus" [size]="16" />
+      <span>Eigener Betrag</span>
+    </button>
+  </header>
+
+  @if (selectableUsers().length > 0) {
+    <div class="space-y-2">
+      <div
+        class="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1"
+        role="group"
+        aria-label="Person auswählen"
+      >
+        @for (user of selectableUsers(); track user.id) {
+          <button
+            type="button"
+            (click)="selectUser(user.id)"
+            [attr.aria-pressed]="selectedUserId() === user.id"
+            class="inline-flex shrink-0 items-center gap-2 rounded-full border px-2 py-1.5 pr-3.5 text-[14px] font-medium transition-all duration-150 active:scale-[0.97] cursor-pointer"
+            [class]="
+              selectedUserId() === user.id
+                ? 'bg-[var(--accent)] text-white border-transparent shadow-sm'
+                : 'bg-[var(--surface)] text-[var(--text)] border-[var(--border)]'
+            "
+          >
+            <z-avatar [name]="user.displayName" [color]="user.avatarColor" size="sm" />
+            <span class="whitespace-nowrap">
+              {{ user.id === currentUserId() ? 'Ich' : user.displayName }}
+            </span>
+          </button>
+        }
+      </div>
+
+      @if (bookingForOther() && selectedUser(); as target) {
+        <div
+          class="flex items-center justify-between gap-2 rounded-2xl bg-[var(--accent-soft)] px-4 py-2.5 text-[14px] text-[var(--accent)]"
+        >
+          <span class="font-medium">Buchen für {{ target.displayName }}</span>
+          <button
+            type="button"
+            (click)="resetToSelf()"
+            class="text-[13px] font-semibold underline-offset-2 hover:underline cursor-pointer"
+          >
+            Für mich
+          </button>
+        </div>
+      }
+    </div>
+  }
+
+  @if (sortedCategories().length > 1) {
+    <div
+      class="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1"
+      role="tablist"
+      aria-label="Kategorien"
+    >
+      <button
+        type="button"
+        role="tab"
+        [attr.aria-selected]="selectedCategoryId() === null"
+        (click)="selectCategory(null)"
+        class="inline-flex shrink-0 items-center rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-all active:scale-[0.97] cursor-pointer"
+        [class]="
+          selectedCategoryId() === null
+            ? 'bg-[var(--text)] text-[var(--bg)] border-transparent'
+            : 'bg-[var(--surface)] text-[var(--text-muted)] border-[var(--border)]'
+        "
+      >
+        Alle
+      </button>
+      @for (cat of sortedCategories(); track cat.id) {
+        <button
+          type="button"
+          role="tab"
+          [attr.aria-selected]="selectedCategoryId() === cat.id"
+          (click)="selectCategory(cat.id)"
+          class="inline-flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 text-[13px] font-medium transition-all active:scale-[0.97] cursor-pointer"
+          [class]="
+            selectedCategoryId() === cat.id
+              ? 'bg-[var(--text)] text-[var(--bg)] border-transparent'
+              : 'bg-[var(--surface)] text-[var(--text-muted)] border-[var(--border)]'
+          "
+        >
+          <span
+            class="h-2 w-2 rounded-full shrink-0"
+            [style.background-color]="safeHexColor(cat.color)"
+          ></span>
+          <span>{{ cat.name }}</span>
+        </button>
+      }
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+      @for (item of [1, 2, 3, 4, 5, 6]; track item) {
+        <z-skeleton class="h-28 rounded-[var(--radius-card)]" />
+      }
+    </div>
+  } @else if (loadError(); as error) {
+    <z-card class="text-center space-y-3 py-8">
+      <p class="text-[14px] text-[var(--danger)]">{{ error }}</p>
+      <button z-button variant="secondary" size="sm" type="button" (click)="loadInitialData()">
+        <lucide-icon [img]="icons.refresh" [size]="15" />
+        <span>Erneut versuchen</span>
+      </button>
+    </z-card>
+  } @else if (visibleDrinks().length === 0) {
+    <z-card class="text-center py-8">
+      <p class="text-[14px] text-[var(--text-muted)]">Keine aktiven Getränke in dieser Kategorie.</p>
+    </z-card>
+  } @else {
+    <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+      @for (drink of visibleDrinks(); track drink.id) {
+        <div
+          class="relative rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-card)] overflow-hidden transition-transform duration-100"
+        >
+          <button
+            type="button"
+            [attr.data-testid]="'drink-plus-' + drink.id"
+            [disabled]="isInFlight(drink.id, 1) || selectedUserId() === null"
+            (click)="bookDrink(drink, 1)"
+            class="flex w-full min-h-[112px] flex-col items-start justify-between p-4 pr-12 text-left transition-transform duration-100 active:scale-[0.97] hover:bg-[var(--surface-muted)]/50 disabled:opacity-60 cursor-pointer"
+          >
+            <div class="flex items-center gap-2">
+              <span
+                class="h-2.5 w-2.5 rounded-full shrink-0"
+                [style.background-color]="categoryColor(drink.categoryId)"
+              ></span>
+              @if (drink.icon) {
+                <span class="text-[18px] leading-none" aria-hidden="true">{{ drink.icon }}</span>
+              }
+            </div>
+            <div class="space-y-1 w-full">
+              <p class="text-[16px] font-semibold leading-snug text-[var(--text)] line-clamp-2">
+                {{ drink.name }}
+              </p>
+              <p class="text-[14px] font-medium text-[var(--text-muted)] tabular-nums">
+                {{ formatEur(drink.priceCents) }}
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            [attr.data-testid]="'drink-minus-' + drink.id"
+            [attr.aria-label]="'1× ' + drink.name + ' abziehen'"
+            [disabled]="isInFlight(drink.id, -1) || selectedUserId() === null"
+            (click)="bookDrink(drink, -1, $event)"
+            class="absolute top-2.5 right-2.5 inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)] transition-all duration-100 hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] active:scale-90 disabled:opacity-50 cursor-pointer"
+          >
+            <lucide-icon [img]="icons.minus" [size]="16" />
+          </button>
+        </div>
+      }
+    </div>
+  }
+
+  <z-card class="p-0 overflow-hidden">
+    <button
+      type="button"
+      (click)="toggleActivity()"
+      class="flex w-full items-center justify-between gap-2 px-5 py-3.5 text-left hover:bg-[var(--surface-muted)]/40 transition-colors cursor-pointer"
+    >
+      <div class="flex items-center gap-2">
+        <lucide-icon [img]="icons.history" [size]="17" class="text-[var(--text-muted)]" />
+        <h2 class="text-[15px] font-semibold text-[var(--text)]">Letzte Aktivitäten</h2>
+      </div>
+      <lucide-icon
+        [img]="activityExpanded() ? icons.chevronUp : icons.chevronDown"
+        [size]="17"
+        class="text-[var(--text-muted)]"
+      />
+    </button>
+
+    @if (activityExpanded()) {
+      @if (activities().length === 0) {
+        <div class="border-t border-[var(--border)] px-5 py-6 text-center text-[13px] text-[var(--text-muted)]">
+          Noch keine Buchungen vorhanden.
+        </div>
+      } @else {
+        <ul class="divide-y divide-[var(--border)] border-t border-[var(--border)]">
+          @for (item of activities(); track item.id) {
+            <li class="flex items-center justify-between gap-3 px-5 py-3">
+              <div class="min-w-0">
+                <p class="truncate text-[14px] font-medium text-[var(--text)]">
+                  {{ item.summary }}
+                </p>
+                <p class="truncate text-[12px] text-[var(--text-muted)]">
+                  @if (item.actorDisplayName && item.targetDisplayName && item.actorUserId !== item.targetUserId) {
+                    {{ item.actorDisplayName }} → {{ item.targetDisplayName }}
+                  } @else {
+                    {{ item.targetDisplayName || item.actorDisplayName || 'System' }}
+                  }
+                  · {{ formatRelativeTime(item.createdAt) }}
+                </p>
+              </div>
+              <z-badge
+                [variant]="item.source === 'KIOSK' ? 'warning' : 'secondary'"
+                class="shrink-0"
+              >
+                {{ item.source === 'KIOSK' ? 'Kiosk' : 'App' }}
+              </z-badge>
+            </li>
+          }
+        </ul>
+      }
+    }
+  </z-card>
+</section>
+
+<z-dialog [(open)]="customDialogOpen" title="Eigener Betrag">
+  <form class="space-y-4" (submit)="submitCustomEntry($event)">
+    @if (selectedUser(); as target) {
+      <p class="text-[13px] text-[var(--text-muted)]">
+        Wird gebucht für <span class="font-semibold text-[var(--text)]">{{ target.displayName }}</span>
+      </p>
+    }
+
+    <div class="space-y-1.5">
+      <label for="custom-label" class="block text-[13px] font-medium text-[var(--text)]">
+        Bezeichnung
+      </label>
+      <input
+        id="custom-label"
+        z-input
+        type="text"
+        data-testid="custom-label"
+        placeholder="z. B. Chips, Pizza, Sonderposten"
+        [attr.maxlength]="maxLabelLength"
+        [value]="customLabel()"
+        (input)="onCustomLabelInput($event)"
+      />
+    </div>
+
+    <div class="space-y-1.5">
+      <label for="custom-price" class="block text-[13px] font-medium text-[var(--text)]">
+        Betrag (€)
+      </label>
+      <input
+        id="custom-price"
+        z-input
+        type="text"
+        inputmode="decimal"
+        data-testid="custom-price"
+        placeholder="2,50"
+        [value]="customPriceRaw()"
+        (input)="onCustomPriceInput($event)"
+        class="tabular-nums"
+      />
+    </div>
+
+    <div class="space-y-1.5">
+      <label for="custom-note" class="block text-[13px] font-medium text-[var(--text)]">
+        Notiz (optional)
+      </label>
+      <input
+        id="custom-note"
+        z-input
+        type="text"
+        data-testid="custom-note"
+        placeholder="Kurzer Hinweis"
+        [attr.maxlength]="maxNoteLength"
+        [value]="customNote()"
+        (input)="onCustomNoteInput($event)"
+      />
+    </div>
+
+    @if (customError(); as error) {
+      <p class="rounded-xl bg-[var(--danger-soft)] px-3 py-2 text-[13px] text-[var(--danger)]" role="alert">
+        {{ error }}
+      </p>
+    }
+
+    <div class="flex items-center justify-end gap-2 pt-2">
+      <button
+        z-button
+        variant="secondary"
+        type="button"
+        (click)="customDialogOpen.set(false)"
+      >
+        Abbrechen
+      </button>
+      <button
+        z-button
+        type="submit"
+        data-testid="custom-submit"
+        [disabled]="customSubmitting()"
+      >
+        {{ customSubmitting() ? 'Speichert…' : 'Buchen' }}
+      </button>
+    </div>
+  </form>
+</z-dialog>

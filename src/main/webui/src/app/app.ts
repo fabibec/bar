@@ -1,19 +1,36 @@
-import { Component, inject } from '@angular/core';
-import { RouterOutlet } from '@angular/router';
-import { NavbarComponent } from './layout/navbar/navbar';
-import { AuthService } from './core/auth.service';
+import { Component, computed, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { filter, map, startWith } from 'rxjs';
+import { SmarthomeService } from './core/smarthome.service';
+import { AppShellComponent } from './layout/app-shell.component';
+import { ToastContainerComponent } from './shared/components';
+
+const CHROMELESS_PREFIXES = ['/login', '/auth/callback', '/pending', '/kiosk'];
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, NavbarComponent],
+  standalone: true,
+  imports: [RouterOutlet, AppShellComponent, ToastContainerComponent],
   templateUrl: './app.html',
-  styleUrl: './app.css'
+  styleUrl: './app.css',
 })
 export class App {
-  private authService = inject(AuthService);
+  private readonly router = inject(Router);
+  // Keep SmarthomeService instantiated so authenticated users receive live updates.
+  protected readonly _smarthome = inject(SmarthomeService);
 
-  isPendingOnly(): boolean {
-    const roles = this.authService.roles();
-    return roles.includes('pending') && !roles.includes('user') && !roles.includes('admin');
-  }
+  private readonly currentUrl = toSignal(
+    this.router.events.pipe(
+      filter((event): event is NavigationEnd => event instanceof NavigationEnd),
+      map((event) => event.urlAfterRedirects),
+      startWith(this.router.url),
+    ),
+    { initialValue: this.router.url },
+  );
+
+  protected readonly showShell = computed(() => {
+    const path = this.currentUrl().split('?')[0];
+    return !CHROMELESS_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+  });
 }

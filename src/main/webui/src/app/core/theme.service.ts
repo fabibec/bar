@@ -1,33 +1,73 @@
-import { Injectable, signal, effect } from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { computed, effect, Injectable, inject, signal } from '@angular/core';
 
-@Injectable({ providedIn: 'root' })
+export type ThemePreference = 'system' | 'light' | 'dark';
+
+const STORAGE_KEY = 'bar_theme_preference';
+
+function isThemePreference(value: string | null): value is ThemePreference {
+  return value === 'system' || value === 'light' || value === 'dark';
+}
+
+@Injectable({
+  providedIn: 'root',
+})
 export class ThemeService {
-  // 1. The Signal holding our state
-  isDarkMode = signal<boolean>(false);
+  private readonly document = inject(DOCUMENT);
+  private readonly mediaQuery =
+    typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-color-scheme: dark)')
+      : null;
+
+  private readonly _preference = signal<ThemePreference>(this.readStoredPreference());
+  private readonly _systemDark = signal<boolean>(this.mediaQuery?.matches ?? false);
+
+  readonly preference = this._preference.asReadonly();
+  readonly isDark = computed<boolean>(() => {
+    const pref = this._preference();
+    return pref === 'dark' || (pref === 'system' && this._systemDark());
+  });
 
   constructor() {
-    // 2. Read from local storage OR system preference on startup
-    const storedTheme = localStorage.getItem('theme');
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-
-    if (storedTheme === 'dark' || (!storedTheme && prefersDark)) {
-      this.isDarkMode.set(true);
+    if (this.mediaQuery) {
+      const listener = (event: MediaQueryListEvent) => {
+        this._systemDark.set(event.matches);
+      };
+      this.mediaQuery.addEventListener('change', listener);
     }
 
-    // 3. The Magic: This effect runs automatically whenever `isDarkMode` changes!
     effect(() => {
-      if (this.isDarkMode()) {
-        document.documentElement.classList.add('dark-mode');
-        localStorage.setItem('theme', 'dark');
-      } else {
-        document.documentElement.classList.remove('dark-mode');
-        localStorage.setItem('theme', 'light');
-      }
+      const dark = this.isDark();
+      this.document.documentElement.classList.toggle('dark', dark);
     });
   }
 
-  // 4. Expose a simple toggle function
-  toggleTheme() {
-    this.isDarkMode.update(val => !val);
+  setPreference(preference: ThemePreference): void {
+    this._preference.set(preference);
+    try {
+      localStorage.setItem(STORAGE_KEY, preference);
+    } catch {
+      // Ignore storage quota/privacy mode failures.
+    }
+  }
+
+  cycle(): void {
+    const current = this._preference();
+    if (current === 'system') {
+      this.setPreference('light');
+    } else if (current === 'light') {
+      this.setPreference('dark');
+    } else {
+      this.setPreference('system');
+    }
+  }
+
+  private readStoredPreference(): ThemePreference {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return isThemePreference(raw) ? raw : 'system';
+    } catch {
+      return 'system';
+    }
   }
 }

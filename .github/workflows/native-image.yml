@@ -27,17 +27,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
       - name: Set up Node.js
         uses: actions/setup-node@v6
         with:
           node-version: 24
-          cache: 'npm'
-          cache-dependency-path: src/main/webui/package-lock.json
+          cache: 'pnpm'
+          cache-dependency-path: src/main/webui/pnpm-lock.yaml
 
       - name: Set up JDK
         uses: actions/setup-java@v5
         with:
-          java-version: '25'
+          java-version: '27'
           distribution: 'temurin'
           cache: 'maven'
 
@@ -58,12 +63,13 @@ jobs:
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: src/main/docker/Dockerfile.native-micro
+          file: src/main/docker/Dockerfile.native
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
       - name: Trigger hosted image refresh
+        if: github.event_name != 'pull_request'
         uses: fjogeleit/http-request-action@v2
         with:
           url: ${{ secrets.WATCHTOWER_API_ENDPOINT }}
