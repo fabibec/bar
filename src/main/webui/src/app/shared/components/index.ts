@@ -3,6 +3,7 @@ export { badgeVariants, ZBadgeComponent, type ZBadgeVariants } from './badge.com
 export { buttonVariants, ZButtonComponent, type ZButtonVariants } from './button.component';
 export { ZCardComponent } from './card.component';
 export { ZDialogComponent } from './dialog.component';
+export { DRINK_ICON_OPTIONS, DrinkIconComponent } from './drink-icon.component';
 export { ZInputDirective } from './input.directive';
 export { ZSelectDirective } from './select.directive';
 export { ZSeparatorComponent } from './separator.component';

@@ -1,13 +1,17 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { Beer, Coffee, CupSoda, Flame, GlassWater, Martini, Wine } from 'lucide-angular';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   type CatalogResponseDto,
   type DrinkEntryDto,
   DrinksService,
   formatEur,
+  formatShortDate,
+  type MemberStandDto,
   parseEurToCents,
+  resolveDrinkIcon,
   type VerifyPinResponseDto,
 } from './drinks.service';
 
@@ -226,5 +230,102 @@ describe('DrinksService', () => {
     expect(req.request.body).toEqual({ pin: '1234' });
     req.flush({ valid: true, pinConfigured: true });
     expect(response).toEqual({ valid: true, pinConfigured: true });
+  });
+
+  it('fetches live member stand from /api/balances/member/{userId}', () => {
+    let stand: MemberStandDto | undefined;
+    service.getMemberStand(42).subscribe((res) => {
+      stand = res;
+    });
+
+    const req = http.expectOne('/api/balances/member/42');
+    expect(req.request.method).toBe('GET');
+
+    const payload: MemberStandDto = {
+      userId: 42,
+      displayName: 'Max',
+      avatarColor: '#34c759',
+      openEntriesCents: 600,
+      openEntriesCount: 3,
+      openInvoicesCents: 1200,
+      openInvoicesCount: 1,
+      totalDueCents: 1800,
+      groupedOpenDrinks: [{ label: 'Helles', quantity: 3, unitPriceCents: 200, totalCents: 600 }],
+      recentOpenEntries: [
+        {
+          id: 99,
+          label: 'Helles',
+          quantity: 1,
+          totalCents: 200,
+          createdAt: '2026-12-19T14:00:00Z',
+          source: 'KIOSK',
+        },
+      ],
+      openInvoices: [
+        {
+          id: 7,
+          invoiceNumber: 'RE-2026-007',
+          dueDate: '2026-12-31',
+          totalCents: 1500,
+          paidCents: 300,
+          remainingCents: 1200,
+        },
+      ],
+    };
+    req.flush(payload);
+    expect(stand).toEqual(payload);
+  });
+});
+
+describe('resolveDrinkIcon', () => {
+  it('maps Material and alias slugs to crisp Lucide icons', () => {
+    expect(resolveDrinkIcon('sports_bar')).toEqual({ lucideIcon: Beer, emoji: null });
+    expect(resolveDrinkIcon('beer')).toEqual({ lucideIcon: Beer, emoji: null });
+    expect(resolveDrinkIcon('SPORTS_BAR')).toEqual({ lucideIcon: Beer, emoji: null });
+    expect(resolveDrinkIcon('  local_drink  ')).toEqual({ lucideIcon: CupSoda, emoji: null });
+    expect(resolveDrinkIcon('cup_soda')).toEqual({ lucideIcon: CupSoda, emoji: null });
+    expect(resolveDrinkIcon('water_drop')).toEqual({ lucideIcon: GlassWater, emoji: null });
+    expect(resolveDrinkIcon('glass_water')).toEqual({ lucideIcon: GlassWater, emoji: null });
+    expect(resolveDrinkIcon('local_bar')).toEqual({ lucideIcon: Martini, emoji: null });
+    expect(resolveDrinkIcon('martini')).toEqual({ lucideIcon: Martini, emoji: null });
+    expect(resolveDrinkIcon('wine_bar')).toEqual({ lucideIcon: Wine, emoji: null });
+    expect(resolveDrinkIcon('wine')).toEqual({ lucideIcon: Wine, emoji: null });
+    expect(resolveDrinkIcon('liquor')).toEqual({ lucideIcon: Flame, emoji: null });
+    expect(resolveDrinkIcon('flame')).toEqual({ lucideIcon: Flame, emoji: null });
+    expect(resolveDrinkIcon('coffee')).toEqual({ lucideIcon: Coffee, emoji: null });
+  });
+
+  it('passes short non-ASCII emojis through unchanged', () => {
+    expect(resolveDrinkIcon('🍺')).toEqual({ lucideIcon: null, emoji: '🍺' });
+    expect(resolveDrinkIcon('  🥤  ')).toEqual({ lucideIcon: null, emoji: '🥤' });
+    expect(resolveDrinkIcon('🍸')).toEqual({ lucideIcon: null, emoji: '🍸' });
+  });
+
+  it('falls back to Beer for unknown ASCII slugs, punctuation, and injection payloads', () => {
+    expect(resolveDrinkIcon('unknown_icon')).toEqual({ lucideIcon: Beer, emoji: null });
+    expect(resolveDrinkIcon('custom-slug-123')).toEqual({ lucideIcon: Beer, emoji: null });
+    expect(resolveDrinkIcon('<script>')).toEqual({ lucideIcon: Beer, emoji: null });
+    expect(resolveDrinkIcon('---')).toEqual({ lucideIcon: Beer, emoji: null });
+    expect(resolveDrinkIcon('🍺🍺🍺🍺🍺')).toEqual({ lucideIcon: Beer, emoji: null });
+  });
+
+  it('returns null icon and emoji for empty or missing values', () => {
+    expect(resolveDrinkIcon(null)).toEqual({ lucideIcon: null, emoji: null });
+    expect(resolveDrinkIcon(undefined)).toEqual({ lucideIcon: null, emoji: null });
+    expect(resolveDrinkIcon('')).toEqual({ lucideIcon: null, emoji: null });
+    expect(resolveDrinkIcon('   ')).toEqual({ lucideIcon: null, emoji: null });
+  });
+});
+
+describe('formatShortDate', () => {
+  it('formats ISO YYYY-MM-DD dates in German DD.MM.YYYY without timezone shift', () => {
+    expect(formatShortDate('2026-12-31')).toBe('31.12.2026');
+    expect(formatShortDate('2026-01-05')).toBe('05.01.2026');
+  });
+
+  it('handles full ISO timestamps and returns raw or empty safely for invalid values', () => {
+    expect(formatShortDate('2026-03-09T12:00:00Z')).toBe('09.03.2026');
+    expect(formatShortDate('')).toBe('');
+    expect(formatShortDate('not-a-date')).toBe('');
   });
 });

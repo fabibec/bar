@@ -198,6 +198,12 @@ describe('DashboardComponent', () => {
     fixture.detectChanges();
   });
 
+  it('renders Übersicht as h1 heading with Raumklima & Heizung subtitle', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Übersicht');
+    expect(el.textContent).toContain('Raumklima & Heizung');
+  });
+
   it('renders climate values and shows low-battery alert badge below 20%', () => {
     const el: HTMLElement = fixture.nativeElement;
     expect(el.textContent).toContain('21,4 °C');

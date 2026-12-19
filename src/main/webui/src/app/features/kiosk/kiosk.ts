@@ -1,7 +1,18 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, DestroyRef, inject, type OnInit, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Delete, Lock, LucideAngularModule, Minus, RefreshCw } from 'lucide-angular';
+import {
+  Check,
+  Delete,
+  Lock,
+  LucideAngularModule,
+  Minus,
+  ReceiptText,
+  RefreshCw,
+  Search,
+  Wallet,
+  X,
+} from 'lucide-angular';
 import type { DirectoryUserDto } from '../../core/api.models';
 import { AuthService } from '../../core/auth.service';
 import {
@@ -12,6 +23,11 @@ import {
   DrinksService,
   extractErrorMessage,
   formatEur,
+  formatRelativeTime,
+  formatShortDate,
+  type MemberStandDto,
+  type ResolvedDrinkIcon,
+  resolveDrinkIcon,
   safeHexColor,
 } from '../../core/drinks.service';
 import { LoggerService } from '../../core/logger.service';
@@ -19,15 +35,18 @@ import { ToastService } from '../../core/toast.service';
 import { UserService } from '../../core/user.service';
 import {
   ZAvatarComponent,
+  ZBadgeComponent,
   ZButtonComponent,
   ZCardComponent,
   ZDialogComponent,
+  ZInputDirective,
   ZSkeletonComponent,
 } from '../../shared/components';
 
 export const KIOSK_IDLE_RESET_MS = 20_000;
 const MIN_PIN_LENGTH = 4;
 const MAX_PIN_LENGTH = 8;
+const MEMBER_SEARCH_THRESHOLD = 10;
 
 @Component({
   selector: 'app-kiosk',
@@ -35,9 +54,11 @@ const MAX_PIN_LENGTH = 8;
   imports: [
     LucideAngularModule,
     ZAvatarComponent,
+    ZBadgeComponent,
     ZButtonComponent,
     ZCardComponent,
     ZDialogComponent,
+    ZInputDirective,
     ZSkeletonComponent,
   ],
   templateUrl: './kiosk.html',
@@ -53,12 +74,18 @@ export class KioskComponent implements OnInit {
 
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private countdownInterval: ReturnType<typeof setInterval> | null = null;
+  private standRequestSeq = 0;
 
   protected readonly icons = {
     lock: Lock,
     minus: Minus,
     delete: Delete,
     refresh: RefreshCw,
+    search: Search,
+    wallet: Wallet,
+    receipt: ReceiptText,
+    check: Check,
+    close: X,
   };
 
   protected readonly keypadRows: readonly (readonly string[])[] = [
@@ -68,6 +95,8 @@ export class KioskComponent implements OnInit {
   ];
 
   protected readonly formatEur = formatEur;
+  protected readonly formatRelativeTime = formatRelativeTime;
+  protected readonly formatShortDate = formatShortDate;
   protected readonly safeHexColor = safeHexColor;
   protected readonly barName = this.auth.barName;
   protected readonly minPinLength = MIN_PIN_LENGTH;
@@ -81,10 +110,16 @@ export class KioskComponent implements OnInit {
   protected readonly loading = signal<boolean>(true);
   protected readonly loadError = signal<string | null>(null);
 
+  protected readonly memberSearchQuery = signal<string>('');
   protected readonly selectedUserId = signal<number | null>(null);
   protected readonly selectedCategoryId = signal<number | null>(null);
   protected readonly idleSecondsLeft = signal<number>(KIOSK_IDLE_RESET_MS / 1000);
   protected readonly inFlightKeys = signal<ReadonlySet<string>>(new Set());
+
+  protected readonly memberStand = signal<MemberStandDto | null>(null);
+  protected readonly standLoading = signal<boolean>(false);
+  protected readonly standError = signal<string | null>(null);
+  protected readonly standDialogOpen = signal<boolean>(false);
 
   protected readonly exitDialogOpen = signal<boolean>(false);
   protected readonly pinValue = signal<string>('');
@@ -94,6 +129,19 @@ export class KioskComponent implements OnInit {
   protected readonly sortedUsers = computed<DirectoryUserDto[]>(() =>
     [...this.directory()].sort((a, b) => a.displayName.localeCompare(b.displayName, 'de')),
   );
+
+  protected readonly showMemberSearch = computed<boolean>(
+    () => this.sortedUsers().length > MEMBER_SEARCH_THRESHOLD,
+  );
+
+  protected readonly filteredUsers = computed<DirectoryUserDto[]>(() => {
+    const query = this.memberSearchQuery().trim().toLowerCase();
+    const users = this.sortedUsers();
+    if (!query) {
+      return users;
+    }
+    return users.filter((u) => u.displayName.toLowerCase().includes(query));
+  });
 
   protected readonly selectedUser = computed<DirectoryUserDto | null>(() => {
     const id = this.selectedUserId();
@@ -171,14 +219,39 @@ export class KioskComponent implements OnInit {
     this.refreshTicker();
   }
 
+  protected onMemberSearchInput(event: Event): void {
+    const target = event.target as HTMLInputElement;
+    this.memberSearchQuery.set(target.value);
+  }
+
+  protected clearMemberSearch(): void {
+    this.memberSearchQuery.set('');
+  }
+
   protected selectMember(userId: number): void {
     if (this.selectedUserId() === userId) {
-      this.selectedUserId.set(null);
-      this.clearIdleTimers();
+      this.clearSelection();
       return;
     }
+    this.standDialogOpen.set(false);
+    this.memberStand.set(null);
+    this.standError.set(null);
     this.selectedUserId.set(userId);
+    this.selectedCategoryId.set(null);
     this.resetIdleTimer();
+    this.loadMemberStand(userId);
+  }
+
+  protected clearSelection(): void {
+    this.standRequestSeq += 1;
+    this.selectedUserId.set(null);
+    this.selectedCategoryId.set(null);
+    this.memberStand.set(null);
+    this.standLoading.set(false);
+    this.standError.set(null);
+    this.standDialogOpen.set(false);
+    this.memberSearchQuery.set('');
+    this.clearIdleTimers();
   }
 
   protected selectCategory(categoryId: number | null): void {
@@ -188,8 +261,43 @@ export class KioskComponent implements OnInit {
     }
   }
 
+  protected openStandDialog(): void {
+    const userId = this.selectedUserId();
+    if (userId === null) {
+      return;
+    }
+    this.resetIdleTimer();
+    this.standDialogOpen.set(true);
+    this.loadMemberStand(userId);
+  }
+
+  protected onStandDialogOpenChange(open: boolean): void {
+    this.standDialogOpen.set(open);
+    if (this.selectedUserId() !== null) {
+      this.resetIdleTimer();
+    }
+  }
+
+  protected onStandInteraction(): void {
+    if (this.selectedUserId() !== null) {
+      this.resetIdleTimer();
+    }
+  }
+
+  protected retryLoadStand(): void {
+    const userId = this.selectedUserId();
+    if (userId !== null) {
+      this.resetIdleTimer();
+      this.loadMemberStand(userId);
+    }
+  }
+
   protected categoryColor(categoryId: number): string {
     return safeHexColor(this.categoryMap().get(categoryId)?.color, '#007aff');
+  }
+
+  protected iconFor(drink: DrinkDto): ResolvedDrinkIcon {
+    return resolveDrinkIcon(drink.icon);
   }
 
   protected isInFlight(drinkId: number, delta: 1 | -1): boolean {
@@ -225,6 +333,10 @@ export class KioskComponent implements OnInit {
           this.latestTicker.set(this.formatTickerFromEntry(entry));
           this.showUndoToast(entry);
           this.refreshTicker();
+          if (this.selectedUserId() === entry.targetUserId) {
+            this.loadMemberStand(entry.targetUserId);
+            this.resetIdleTimer();
+          }
         },
         error: (err) => {
           this.setInFlight(key, false);
@@ -297,6 +409,7 @@ export class KioskComponent implements OnInit {
         this.pinSubmitting.set(false);
         if (!res.pinConfigured || res.valid) {
           this.exitDialogOpen.set(false);
+          this.standDialogOpen.set(false);
           this.clearIdleTimers();
           const targetRoute = this.auth.isKioskOnly() ? '/login' : '/dashboard';
           void this.router.navigateByUrl(targetRoute);
@@ -327,6 +440,30 @@ export class KioskComponent implements OnInit {
     });
   }
 
+  private loadMemberStand(userId: number): void {
+    const seq = ++this.standRequestSeq;
+    this.standLoading.set(true);
+    this.standError.set(null);
+
+    this.drinksService.getMemberStand(userId).subscribe({
+      next: (stand) => {
+        if (seq !== this.standRequestSeq || this.selectedUserId() !== userId) {
+          return;
+        }
+        this.memberStand.set(stand);
+        this.standLoading.set(false);
+      },
+      error: (err) => {
+        if (seq !== this.standRequestSeq || this.selectedUserId() !== userId) {
+          return;
+        }
+        this.standLoading.set(false);
+        this.standError.set(extractErrorMessage(err, 'Stand konnte nicht geladen werden.'));
+        this.logger.warn('kiosk', 'member_stand_load_failed', { err, userId });
+      },
+    });
+  }
+
   private refreshTicker(): void {
     this.drinksService.listActivity({ limit: 1, category: 'DRINK' }).subscribe({
       next: (rows: ActivityLogDto[]) => {
@@ -351,14 +488,18 @@ export class KioskComponent implements OnInit {
   private showUndoToast(entry: DrinkEntryDto): void {
     const qtyPrefix = entry.quantity > 0 ? `+${entry.quantity}×` : `${entry.quantity}×`;
     const message = `${qtyPrefix} ${entry.label} für ${entry.targetDisplayName}`;
-    this.toast.showUndo(message, () => this.undoEntry(entry.id), 5000);
+    this.toast.showUndo(message, () => this.undoEntry(entry.id, entry.targetUserId), 5000);
   }
 
-  private undoEntry(entryId: number): void {
+  private undoEntry(entryId: number, targetUserId: number): void {
     this.drinksService.deleteEntry(entryId).subscribe({
       next: () => {
         this.toast.info('Buchung rückgängig gemacht.');
         this.refreshTicker();
+        if (this.selectedUserId() === targetUserId) {
+          this.loadMemberStand(targetUserId);
+          this.resetIdleTimer();
+        }
       },
       error: (err) => {
         this.logger.warn('kiosk', 'undo_entry_failed', { err, entryId });
@@ -376,8 +517,7 @@ export class KioskComponent implements OnInit {
     }, 1000);
 
     this.idleTimer = setTimeout(() => {
-      this.selectedUserId.set(null);
-      this.clearIdleTimers();
+      this.clearSelection();
     }, KIOSK_IDLE_RESET_MS);
   }
 

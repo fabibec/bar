@@ -7,6 +7,7 @@ import {
   buildHeatingIntervals,
   computeHistoryStats,
   formatHeatingDuration,
+  formatTempAxisTick,
   HistoryComponent,
   type HistoryResponseDTO,
   isValidHistoryResponse,
@@ -106,6 +107,14 @@ describe('History helpers', () => {
     expect(formatHeatingDuration(45)).toBe('45 Min.');
     expect(formatHeatingDuration(60)).toBe('1 Std.');
     expect(formatHeatingDuration(75)).toBe('1 Std. 15 Min.');
+  });
+
+  it('formats temperature Y-axis ticks without duplicate rounded integers', () => {
+    expect(formatTempAxisTick(20)).toBe('20°');
+    expect(formatTempAxisTick(20.5)).toBe('20,5°');
+    expect(formatTempAxisTick(21)).toBe('21°');
+    expect(formatTempAxisTick('19.25')).toBe('19,3°');
+    expect(formatTempAxisTick(Number.NaN)).toBe('');
   });
 });
 

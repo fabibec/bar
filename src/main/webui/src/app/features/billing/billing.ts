@@ -7,9 +7,11 @@ import {
   Mail,
   Receipt,
   RefreshCw,
+  Search,
   Send,
   Trash2,
   Users,
+  X,
 } from 'lucide-angular';
 import { firstValueFrom } from 'rxjs';
 import type { UserDto } from '../../core/api.models';
@@ -132,17 +134,27 @@ interface EnrichedBalance {
                 </div>
               </div>
 
-              <button
-                z-button
-                variant="default"
-                type="button"
-                data-testid="open-run-invoices-btn"
-                [disabled]="totalOpenEntriesCents() <= 0 || runningInvoices()"
-                (click)="openRunDialog()"
-              >
-                <lucide-icon [img]="receiptIcon" [size]="17" />
-                Rechnungen erstellen
-              </button>
+              <div class="flex flex-col items-stretch sm:items-end gap-1.5">
+                <button
+                  z-button
+                  variant="default"
+                  type="button"
+                  data-testid="open-run-invoices-btn"
+                  [disabled]="totalPositiveOpenEntriesCents() <= 0 || runningInvoices()"
+                  (click)="openRunDialog()"
+                >
+                  <lucide-icon [img]="receiptIcon" [size]="17" />
+                  Rechnungen erstellen
+                </button>
+                @if (totalPositiveOpenEntriesCents() <= 0) {
+                  <p
+                    data-testid="no-positive-entries-hint"
+                    class="text-[12px] text-[var(--text-muted)] text-center sm:text-right"
+                  >
+                    Keine positiven offenen Posten zum Abrechnen
+                  </p>
+                }
+              </div>
             </div>
           </z-card>
 
@@ -161,38 +173,85 @@ interface EnrichedBalance {
               <p class="text-[15px] font-medium text-[var(--text)]">Keine Salden gefunden</p>
             </z-card>
           } @else {
-            <z-card [padded]="false" class="divide-y divide-[var(--border)] overflow-hidden">
-              @for (row of enrichedBalances(); track row.balance.userId) {
-                <div class="flex items-center justify-between gap-3 px-4 py-3.5">
-                  <div class="flex min-w-0 items-center gap-3">
-                    <z-avatar [name]="row.displayName" [color]="row.avatarColor" size="md" />
-                    <div class="min-w-0">
-                      <p class="truncate text-[15px] font-semibold text-[var(--text)]">
-                        {{ row.displayName }}
+            <div class="space-y-2">
+              <div class="relative">
+                <lucide-icon
+                  [img]="searchIcon"
+                  [size]="16"
+                  class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+                />
+                <input
+                  z-input
+                  type="search"
+                  data-testid="balance-search-input"
+                  aria-label="Mitglied suchen"
+                  placeholder="Mitglied suchen…"
+                  class="pl-10 pr-10"
+                  [value]="balanceSearch()"
+                  (input)="balanceSearch.set($any($event.target).value)"
+                />
+                @if (balanceSearch().length > 0) {
+                  <button
+                    type="button"
+                    data-testid="balance-search-clear"
+                    aria-label="Suche löschen"
+                    (click)="balanceSearch.set('')"
+                    class="absolute right-2 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)] cursor-pointer"
+                  >
+                    <lucide-icon [img]="clearIcon" [size]="15" />
+                  </button>
+                }
+              </div>
+              @if (balanceSearch().trim().length > 0) {
+                <p
+                  data-testid="balance-search-count"
+                  class="px-1 text-[12px] text-[var(--text-muted)] tabular-nums"
+                >
+                  {{ filteredBalances().length }} von {{ enrichedBalances().length }} Mitgliedern
+                </p>
+              }
+            </div>
+
+            @if (filteredBalances().length === 0) {
+              <z-card class="py-8 text-center">
+                <p class="text-[14px] font-medium text-[var(--text)]">
+                  Keine Mitglieder für „{{ balanceSearch().trim() }}“ gefunden
+                </p>
+              </z-card>
+            } @else {
+              <z-card [padded]="false" class="divide-y divide-[var(--border)] overflow-hidden">
+                @for (row of filteredBalances(); track row.balance.userId) {
+                  <div class="flex items-center justify-between gap-3 px-4 py-3.5">
+                    <div class="flex min-w-0 items-center gap-3">
+                      <z-avatar [name]="row.displayName" [color]="row.avatarColor" size="md" />
+                      <div class="min-w-0">
+                        <p class="truncate text-[15px] font-semibold text-[var(--text)]">
+                          {{ row.displayName }}
+                        </p>
+                        <p class="text-[12px] text-[var(--text-muted)] tabular-nums">
+                          Strichliste: {{ formatEur(row.balance.openEntriesCents) }}
+                          · Rechnungen: {{ formatEur(row.balance.openInvoicesCents) }}
+                        </p>
+                      </div>
+                    </div>
+                    <div class="shrink-0 text-right">
+                      <p
+                        class="text-[16px] font-bold tabular-nums"
+                        [class.text-[var(--text)]]="row.balance.totalDueCents > 0"
+                        [class.text-[var(--text-muted)]]="row.balance.totalDueCents === 0"
+                      >
+                        {{ formatEur(row.balance.totalDueCents) }}
                       </p>
-                      <p class="text-[12px] text-[var(--text-muted)] tabular-nums">
-                        Strichliste: {{ formatEur(row.balance.openEntriesCents) }}
-                        · Rechnungen: {{ formatEur(row.balance.openInvoicesCents) }}
-                      </p>
+                      @if (row.balance.openEntriesCount > 0) {
+                        <p class="text-[12px] text-[var(--warning)] tabular-nums">
+                          {{ row.balance.openEntriesCount }} offen
+                        </p>
+                      }
                     </div>
                   </div>
-                  <div class="shrink-0 text-right">
-                    <p
-                      class="text-[16px] font-bold tabular-nums"
-                      [class.text-[var(--text)]]="row.balance.totalDueCents > 0"
-                      [class.text-[var(--text-muted)]]="row.balance.totalDueCents === 0"
-                    >
-                      {{ formatEur(row.balance.totalDueCents) }}
-                    </p>
-                    @if (row.balance.openEntriesCount > 0) {
-                      <p class="text-[12px] text-[var(--warning)] tabular-nums">
-                        {{ row.balance.openEntriesCount }} offen
-                      </p>
-                    }
-                  </div>
-                </div>
-              }
-            </z-card>
+                }
+              </z-card>
+            }
           }
         </div>
       }
@@ -615,6 +674,8 @@ export class BillingComponent implements OnInit {
   private readonly logger = inject(LoggerService);
 
   protected readonly refreshIcon = RefreshCw;
+  protected readonly searchIcon = Search;
+  protected readonly clearIcon = X;
   protected readonly receiptIcon = Receipt;
   protected readonly usersIcon = Users;
   protected readonly inboxIcon = Inbox;
@@ -638,6 +699,7 @@ export class BillingComponent implements OnInit {
   protected readonly paymentMethods = PAYMENT_METHODS;
 
   protected readonly activeTab = signal('balances');
+  protected readonly balanceSearch = signal('');
   protected readonly invoiceFilter = signal<InvoiceFilter>('ALL');
 
   protected readonly balances = signal<BalanceDto[]>([]);
@@ -683,8 +745,20 @@ export class BillingComponent implements OnInit {
       .sort((a, b) => b.balance.totalDueCents - a.balance.totalDueCents);
   });
 
+  protected readonly filteredBalances = computed(() => {
+    const query = this.balanceSearch().trim().toLowerCase();
+    if (!query) {
+      return this.enrichedBalances();
+    }
+    return this.enrichedBalances().filter((row) => row.displayName.toLowerCase().includes(query));
+  });
+
   protected readonly totalOpenEntriesCents = computed(() =>
     this.balances().reduce((sum, b) => sum + b.openEntriesCents, 0),
+  );
+
+  protected readonly totalPositiveOpenEntriesCents = computed(() =>
+    this.balances().reduce((sum, b) => sum + Math.max(b.openEntriesCents, 0), 0),
   );
 
   protected readonly totalOpenInvoicesCents = computed(() =>

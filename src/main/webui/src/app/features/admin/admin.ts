@@ -7,8 +7,10 @@ import {
   Plus,
   RefreshCw,
   ScrollText,
+  Search,
   Trash2,
   UserCheck,
+  X,
 } from 'lucide-angular';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -39,6 +41,8 @@ import { LoggerService } from '../../core/logger.service';
 import { ToastService } from '../../core/toast.service';
 import { UserService } from '../../core/user.service';
 import {
+  DRINK_ICON_OPTIONS,
+  DrinkIconComponent,
   ZAvatarComponent,
   ZBadgeComponent,
   type ZBadgeVariants,
@@ -94,6 +98,7 @@ const ACTIVITY_LABELS: Record<ActivityFilter, string> = {
   standalone: true,
   imports: [
     LucideAngularModule,
+    DrinkIconComponent,
     ZAvatarComponent,
     ZBadgeComponent,
     ZButtonComponent,
@@ -172,7 +177,7 @@ const ACTIVITY_LABELS: Record<ActivityFilter, string> = {
                         <button
                           type="button"
                           (click)="toggleApprovalExtraRole(user.id, role)"
-                          class="rounded-full px-2.5 py-1 text-[12px] font-medium transition-colors cursor-pointer"
+                          class="min-h-[36px] rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors cursor-pointer"
                           [class]="
                             isApprovalRoleSelected(user.id, role)
                               ? 'bg-[var(--accent)] text-white'
@@ -210,58 +215,105 @@ const ACTIVITY_LABELS: Record<ActivityFilter, string> = {
             @if (loading() && users().length === 0) {
               <z-skeleton class="h-40 w-full rounded-[var(--radius-card)]" />
             } @else {
-              <div class="space-y-3">
-                @for (user of activeMembers(); track user.id) {
-                  <z-card class="space-y-3">
-                    <div class="flex items-center justify-between gap-3">
-                      <div class="flex min-w-0 items-center gap-3">
-                        <z-avatar [name]="user.displayName" [color]="user.avatarColor" size="md" />
-                        <div class="min-w-0">
-                          <div class="flex items-center gap-2">
-                            <p class="truncate text-[15px] font-semibold text-[var(--text)]">
-                              {{ user.displayName }}
-                            </p>
-                            @if (!user.active) {
-                              <z-badge variant="secondary">Inaktiv</z-badge>
-                            }
-                          </div>
-                          <p class="truncate text-[12px] text-[var(--text-muted)]">
-                            {{ user.email ?? user.username }}
-                          </p>
-                        </div>
-                      </div>
-                      <div class="flex items-center gap-2">
-                        <span class="hidden text-[12px] text-[var(--text-muted)] sm:inline">Aktiv</span>
-                        <z-switch
-                          [checked]="user.active"
-                          [disabled]="busyUserId() === user.id"
-                          [ariaLabel]="user.displayName + ' aktiv'"
-                          (checkedChange)="toggleUserActive(user, $event)"
-                        />
-                      </div>
-                    </div>
-
-                    <div class="flex flex-wrap gap-1.5">
-                      @for (role of assignableRoles; track role) {
-                        <button
-                          type="button"
-                          [attr.data-testid]="'role-toggle-' + user.id + '-' + role"
-                          [disabled]="busyUserId() === user.id"
-                          (click)="toggleRole(user, role)"
-                          class="min-h-[32px] rounded-full px-3 py-1 text-[12px] font-medium transition-all cursor-pointer disabled:opacity-50"
-                          [class]="
-                            user.roles.includes(role)
-                              ? 'bg-[var(--accent)] text-white shadow-sm'
-                              : 'bg-[var(--surface-muted)] text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)]'
-                          "
-                        >
-                          {{ roleLabel(role) }}
-                        </button>
-                      }
-                    </div>
-                  </z-card>
+              <div class="space-y-2">
+                <div class="relative">
+                  <lucide-icon
+                    [img]="searchIcon"
+                    [size]="16"
+                    class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
+                  />
+                  <input
+                    z-input
+                    type="search"
+                    data-testid="member-search-input"
+                    aria-label="Mitglied suchen"
+                    placeholder="Nach Name, Benutzername oder E-Mail suchen…"
+                    class="pl-10 pr-10"
+                    [value]="memberSearch()"
+                    (input)="memberSearch.set($any($event.target).value)"
+                  />
+                  @if (memberSearch().length > 0) {
+                    <button
+                      type="button"
+                      data-testid="member-search-clear"
+                      aria-label="Suche löschen"
+                      (click)="memberSearch.set('')"
+                      class="absolute right-2 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)] cursor-pointer"
+                    >
+                      <lucide-icon [img]="clearIcon" [size]="15" />
+                    </button>
+                  }
+                </div>
+                @if (memberSearch().trim().length > 0) {
+                  <p
+                    data-testid="member-search-count"
+                    class="px-1 text-[12px] text-[var(--text-muted)] tabular-nums"
+                  >
+                    {{ filteredMembers().length }} von {{ activeMembers().length }} Mitgliedern
+                  </p>
                 }
               </div>
+
+              @if (filteredMembers().length === 0) {
+                <z-card class="py-8 text-center">
+                  <p class="text-[14px] font-medium text-[var(--text)]">
+                    Keine Mitglieder für „{{ memberSearch().trim() }}“ gefunden
+                  </p>
+                </z-card>
+              } @else {
+                <div class="space-y-3">
+                  @for (user of filteredMembers(); track user.id) {
+                    <z-card class="space-y-3">
+                      <div class="flex items-center justify-between gap-3">
+                        <div class="flex min-w-0 items-center gap-3">
+                          <z-avatar [name]="user.displayName" [color]="user.avatarColor" size="md" />
+                          <div class="min-w-0">
+                            <div class="flex items-center gap-2">
+                              <p class="truncate text-[15px] font-semibold text-[var(--text)]">
+                                {{ user.displayName }}
+                              </p>
+                              @if (!user.active) {
+                                <z-badge variant="secondary">Inaktiv</z-badge>
+                              }
+                            </div>
+                            <p class="truncate text-[12px] text-[var(--text-muted)]">
+                              {{ user.email ?? user.username }}
+                            </p>
+                          </div>
+                        </div>
+                        <div class="flex shrink-0 items-center gap-2">
+                          <span class="hidden text-[12px] text-[var(--text-muted)] sm:inline">Aktiv</span>
+                          <z-switch
+                            [checked]="user.active"
+                            [disabled]="busyUserId() === user.id"
+                            [ariaLabel]="user.displayName + ' aktiv'"
+                            (checkedChange)="toggleUserActive(user, $event)"
+                          />
+                        </div>
+                      </div>
+
+                      <div class="flex flex-wrap gap-1.5">
+                        @for (role of assignableRoles; track role) {
+                          <button
+                            type="button"
+                            [attr.data-testid]="'role-toggle-' + user.id + '-' + role"
+                            [disabled]="busyUserId() === user.id"
+                            (click)="toggleRole(user, role)"
+                            class="min-h-[36px] rounded-full px-3 py-1.5 text-[12px] font-medium transition-all cursor-pointer disabled:opacity-50"
+                            [class]="
+                              user.roles.includes(role)
+                                ? 'bg-[var(--accent)] text-white shadow-sm'
+                                : 'bg-[var(--surface-muted)] text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)]'
+                            "
+                          >
+                            {{ roleLabel(role) }}
+                          </button>
+                        }
+                      </div>
+                    </z-card>
+                  }
+                </div>
+              }
             }
           </section>
         </div>
@@ -357,7 +409,7 @@ const ACTIVITY_LABELS: Record<ActivityFilter, string> = {
               }
             </div>
 
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <input
                 z-input
                 type="text"
@@ -386,14 +438,44 @@ const ACTIVITY_LABELS: Record<ActivityFilter, string> = {
                   <option [value]="cat.id">{{ cat.name }}</option>
                 }
               </select>
-              <input
-                z-input
-                type="text"
-                maxlength="32"
-                placeholder="Icon (optional, z. B. beer)"
-                [value]="drinkIcon()"
-                (input)="drinkIcon.set($any($event.target).value)"
-              />
+            </div>
+
+            <div class="space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[13px] font-medium text-[var(--text)]">Icon (optional)</span>
+                @if (drinkIcon()) {
+                  <button
+                    type="button"
+                    (click)="drinkIcon.set('')"
+                    class="text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
+                  >
+                    Entfernen
+                  </button>
+                }
+              </div>
+              <div
+                role="group"
+                aria-label="Getränke-Icon wählen"
+                class="flex flex-wrap gap-2"
+              >
+                @for (option of drinkIconOptions; track option.value) {
+                  <button
+                    type="button"
+                    [attr.data-testid]="'drink-icon-option-' + option.value"
+                    [attr.aria-pressed]="isDrinkIconSelected(option.value)"
+                    (click)="selectDrinkIcon(option.value)"
+                    class="inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3 py-1.5 text-[13px] font-medium transition-all cursor-pointer"
+                    [class]="
+                      isDrinkIconSelected(option.value)
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] shadow-sm'
+                        : 'border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                    "
+                  >
+                    <z-drink-icon [icon]="option.value" [size]="18" />
+                    <span>{{ option.label }}</span>
+                  </button>
+                }
+              </div>
             </div>
 
             @if (drinkError()) {
@@ -418,23 +500,32 @@ const ACTIVITY_LABELS: Record<ActivityFilter, string> = {
           <z-card [padded]="false" class="divide-y divide-[var(--border)] overflow-hidden">
             @for (drink of drinks(); track drink.id) {
               <div class="flex items-center justify-between gap-3 px-4 py-3">
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2">
-                    <p
-                      class="truncate text-[15px] font-semibold"
-                      [class.text-[var(--text)]]="drink.active"
-                      [class.text-[var(--text-muted)]]="!drink.active"
-                      [class.line-through]="!drink.active"
+                <div class="flex min-w-0 items-center gap-3">
+                  @if (drink.icon?.trim()) {
+                    <div
+                      class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-muted)] text-[var(--text-muted)]"
                     >
-                      {{ drink.name }}
+                      <z-drink-icon [icon]="drink.icon" [size]="18" />
+                    </div>
+                  }
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-2">
+                      <p
+                        class="truncate text-[15px] font-semibold"
+                        [class.text-[var(--text)]]="drink.active"
+                        [class.text-[var(--text-muted)]]="!drink.active"
+                        [class.line-through]="!drink.active"
+                      >
+                        {{ drink.name }}
+                      </p>
+                      @if (!drink.active) {
+                        <z-badge variant="secondary">Archiviert</z-badge>
+                      }
+                    </div>
+                    <p class="text-[12px] text-[var(--text-muted)]">
+                      {{ categoryNameById(drink.categoryId) }}
                     </p>
-                    @if (!drink.active) {
-                      <z-badge variant="secondary">Archiviert</z-badge>
-                    }
                   </div>
-                  <p class="text-[12px] text-[var(--text-muted)]">
-                    {{ categoryNameById(drink.categoryId) }}
-                  </p>
                 </div>
 
                 <div class="flex shrink-0 items-center gap-2">
@@ -795,6 +886,8 @@ export class AdminComponent implements OnInit {
   private readonly logger = inject(LoggerService);
 
   protected readonly refreshIcon = RefreshCw;
+  protected readonly searchIcon = Search;
+  protected readonly clearIcon = X;
   protected readonly userCheckIcon = UserCheck;
   protected readonly plusIcon = Plus;
   protected readonly pencilIcon = Pencil;
@@ -804,6 +897,7 @@ export class AdminComponent implements OnInit {
   protected readonly scrollIcon = ScrollText;
 
   protected readonly heatingBounds = HEATING_BOUNDS;
+  protected readonly drinkIconOptions = DRINK_ICON_OPTIONS;
   protected readonly assignableRoles = ASSIGNABLE_ROLES;
   protected readonly extraApprovalRoles = EXTRA_APPROVAL_ROLES;
   protected readonly activityFilters: readonly ActivityFilter[] = ['ALL', ...ACTIVITY_CATEGORIES];
@@ -832,6 +926,19 @@ export class AdminComponent implements OnInit {
   protected readonly activeMembers = computed(() =>
     this.users().filter((u) => !this.pendingUsers().some((p) => p.id === u.id)),
   );
+  protected readonly memberSearch = signal('');
+  protected readonly filteredMembers = computed(() => {
+    const query = this.memberSearch().trim().toLowerCase();
+    if (!query) {
+      return this.activeMembers();
+    }
+    return this.activeMembers().filter(
+      (u) =>
+        u.displayName.toLowerCase().includes(query) ||
+        u.username.toLowerCase().includes(query) ||
+        (u.email?.toLowerCase().includes(query) ?? false),
+    );
+  });
 
   // Catalog
   protected readonly categories = signal<CategoryDto[]>([]);
@@ -1059,6 +1166,29 @@ export class AdminComponent implements OnInit {
     } finally {
       this.catalogBusy.set(false);
     }
+  }
+
+  protected isDrinkIconSelected(optionValue: string): boolean {
+    const current = this.drinkIcon().trim().toLowerCase();
+    if (!current) {
+      return false;
+    }
+    if (current === optionValue) {
+      return true;
+    }
+    const aliases: Record<string, string> = {
+      beer: 'sports_bar',
+      cup_soda: 'local_drink',
+      glass_water: 'water_drop',
+      martini: 'local_bar',
+      wine: 'wine_bar',
+      flame: 'liquor',
+    };
+    return aliases[current] === optionValue;
+  }
+
+  protected selectDrinkIcon(optionValue: string): void {
+    this.drinkIcon.set(this.isDrinkIconSelected(optionValue) ? '' : optionValue);
   }
 
   protected onDrinkCategoryChange(raw: string): void {

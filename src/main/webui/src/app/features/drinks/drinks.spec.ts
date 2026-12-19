@@ -4,7 +4,12 @@ import { type ComponentFixture, TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DirectoryUserDto, UserDto } from '../../core/api.models';
 import { AuthService } from '../../core/auth.service';
-import type { ActivityLogDto, CatalogResponseDto, DrinkEntryDto } from '../../core/drinks.service';
+import type {
+  ActivityLogDto,
+  CatalogResponseDto,
+  DrinkEntryDto,
+  MemberStandDto,
+} from '../../core/drinks.service';
 import { ToastService } from '../../core/toast.service';
 import { DrinksComponent } from './drinks';
 
@@ -21,7 +26,12 @@ const CURRENT_USER: UserDto = {
 
 const DIRECTORY: DirectoryUserDto[] = [
   { id: 1, displayName: 'Fabi', avatarColor: '#007aff' },
-  { id: 2, displayName: 'Max', avatarColor: '#34c759' },
+  { id: 2, displayName: 'Max Mustermann', avatarColor: '#34c759' },
+  ...Array.from({ length: 20 }, (_, i) => ({
+    id: i + 3,
+    displayName: `Gast ${String(i + 1).padStart(2, '0')}`,
+    avatarColor: '#5856d6',
+  })),
 ];
 
 const CATALOG: CatalogResponseDto = {
@@ -35,7 +45,7 @@ const CATALOG: CatalogResponseDto = {
       categoryId: 10,
       name: 'Helles',
       priceCents: 250,
-      icon: '🍺',
+      icon: 'sports_bar',
       active: true,
       sortOrder: 1,
     },
@@ -59,13 +69,34 @@ const ACTIVITY: ActivityLogDto[] = [
     actorUserId: 1,
     actorDisplayName: 'Fabi',
     targetUserId: 2,
-    targetDisplayName: 'Max',
+    targetDisplayName: 'Max Mustermann',
     summary: '+1× Helles',
     metadataJson: null,
     source: 'KIOSK',
     createdAt: new Date().toISOString(),
   },
 ];
+
+function makeStand(
+  userId: number,
+  displayName: string,
+  overrides: Partial<MemberStandDto> = {},
+): MemberStandDto {
+  return {
+    userId,
+    displayName,
+    avatarColor: '#007aff',
+    openEntriesCents: 500,
+    openEntriesCount: 2,
+    openInvoicesCents: 0,
+    openInvoicesCount: 0,
+    totalDueCents: 500,
+    groupedOpenDrinks: [{ label: 'Helles', quantity: 2, unitPriceCents: 250, totalCents: 500 }],
+    recentOpenEntries: [],
+    openInvoices: [],
+    ...overrides,
+  };
+}
 
 describe('DrinksComponent', () => {
   let fixture: ComponentFixture<DrinksComponent>;
@@ -100,6 +131,7 @@ describe('DrinksComponent', () => {
     http.expectOne('/api/users/directory').flush(DIRECTORY);
     http.expectOne('/api/catalog').flush(CATALOG);
     http.expectOne((r) => r.url === '/api/activity').flush(ACTIVITY);
+    http.expectOne('/api/balances/member/1').flush(makeStand(1, 'Fabi'));
     fixture.detectChanges();
   });
 
@@ -109,26 +141,114 @@ describe('DrinksComponent', () => {
     vi.useRealTimers();
   });
 
-  it('defaults to current user, switches to friend, and books +1 and -1 with Undo toast', () => {
+  it('renders crisp Lucide icons without raw Material slug text and shows live stand pill', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(el.textContent).toContain('Helles');
     expect(el.textContent).toContain('2,50 €');
+    expect(el.textContent).toContain('🥤');
+    expect(el.textContent).not.toContain('sports_bar');
 
-    // Select friend Max
-    const friendBtn = Array.from(el.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Max'),
-    );
-    expect(friendBtn).toBeTruthy();
-    friendBtn?.click();
+    const pickerTrigger = el.querySelector<HTMLButtonElement>('[data-testid="open-person-picker"]');
+    expect(pickerTrigger?.textContent).toContain('22');
+
+    const standPill = el.querySelector<HTMLButtonElement>('[data-testid="drinks-open-stand"]');
+    expect(standPill?.textContent).toContain('5,00 €');
+  });
+
+  it('filters 22 members inside searchable picker dialog, selects friend, and refreshes stand on +1/-1/Undo', () => {
+    const el = fixture.nativeElement as HTMLElement;
+
+    // Open searchable member picker
+    el.querySelector<HTMLButtonElement>('[data-testid="open-person-picker"]')?.click();
     fixture.detectChanges();
 
-    expect(el.textContent).toContain('Buchen für Max');
+    expect(el.querySelector('[data-testid="person-picker-dialog"]')).toBeTruthy();
+    const initialCards = el.querySelectorAll('[data-testid^="person-picker-option-"]');
+    expect(initialCards.length).toBe(22);
+
+    // Filter down to Max Mustermann
+    const searchInput = el.querySelector<HTMLInputElement>('[data-testid="person-picker-search"]');
+    expect(searchInput).toBeTruthy();
+    if (searchInput) {
+      searchInput.value = 'mustermann';
+      searchInput.dispatchEvent(new Event('input'));
+    }
+    fixture.detectChanges();
+
+    const filteredCards = el.querySelectorAll<HTMLButtonElement>(
+      '[data-testid^="person-picker-option-"]',
+    );
+    expect(filteredCards.length).toBe(1);
+    expect(filteredCards[0].textContent).toContain('Max Mustermann');
+
+    // Select Max -> closes dialog and loads Max's live stand
+    filteredCards[0].click();
+    fixture.detectChanges();
+
+    http.expectOne('/api/balances/member/2').flush(
+      makeStand(2, 'Max Mustermann', {
+        openEntriesCents: 250,
+        openEntriesCount: 1,
+        openInvoicesCents: 1000,
+        openInvoicesCount: 1,
+        totalDueCents: 1250,
+        groupedOpenDrinks: [{ label: 'Helles', quantity: 1, unitPriceCents: 250, totalCents: 250 }],
+        openInvoices: [
+          {
+            id: 9,
+            invoiceNumber: 'RE-2026-009',
+            dueDate: '2026-12-31',
+            totalCents: 1000,
+            paidCents: 0,
+            remainingCents: 1000,
+          },
+        ],
+      }),
+    );
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="person-picker-dialog"]')).toBeNull();
+    expect(el.textContent).toContain('Buchen für Max Mustermann');
+    expect(el.querySelector('[data-testid="drinks-open-stand"]')?.textContent).toContain('12,50 €');
+
+    // Open stand dialog -> refreshes live stand and inspect grouped drinks + open invoice
+    el.querySelector<HTMLButtonElement>('[data-testid="drinks-open-stand"]')?.click();
+    fixture.detectChanges();
+    http.expectOne('/api/balances/member/2').flush(
+      makeStand(2, 'Max Mustermann', {
+        openEntriesCents: 250,
+        openEntriesCount: 1,
+        openInvoicesCents: 1000,
+        openInvoicesCount: 1,
+        totalDueCents: 1250,
+        groupedOpenDrinks: [{ label: 'Helles', quantity: 1, unitPriceCents: 250, totalCents: 250 }],
+        openInvoices: [
+          {
+            id: 9,
+            invoiceNumber: 'RE-2026-009',
+            dueDate: '2026-12-31',
+            totalCents: 1000,
+            paidCents: 0,
+            remainingCents: 1000,
+          },
+        ],
+      }),
+    );
+    fixture.detectChanges();
+    const standDialog = el.querySelector('[data-testid="drinks-stand-dialog"]');
+    expect(standDialog).toBeTruthy();
+    expect(standDialog?.textContent).toContain('12,50 €');
+    expect(standDialog?.textContent).toContain('1× Helles');
+    expect(standDialog?.textContent).toContain('RE-2026-009');
+    expect(standDialog?.textContent).toContain('31.12.2026');
+
+    // Close stand dialog
+    el.querySelector<HTMLButtonElement>('[aria-label="Schließen"]')?.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="drinks-stand-dialog"]')).toBeNull();
 
     // Book +1 Helles
-    const plusBtn = el.querySelector<HTMLButtonElement>('[data-testid="drink-plus-100"]');
-    expect(plusBtn).toBeTruthy();
-    plusBtn?.click();
-
+    el.querySelector<HTMLButtonElement>('[data-testid="drink-plus-100"]')?.click();
     const plusReq = http.expectOne('/api/entries');
     expect(plusReq.request.method).toBe('POST');
     expect(plusReq.request.body).toEqual({
@@ -140,7 +260,7 @@ describe('DrinksComponent', () => {
     const entry: DrinkEntryDto = {
       id: 55,
       targetUserId: 2,
-      targetDisplayName: 'Max',
+      targetDisplayName: 'Max Mustermann',
       actorUserId: 1,
       actorDisplayName: 'Fabi',
       drinkId: 100,
@@ -155,24 +275,38 @@ describe('DrinksComponent', () => {
     };
     plusReq.flush(entry);
     http.expectOne((r) => r.url === '/api/activity').flush(ACTIVITY);
+    http.expectOne('/api/balances/member/2').flush(
+      makeStand(2, 'Max Mustermann', {
+        openEntriesCents: 500,
+        openEntriesCount: 2,
+        totalDueCents: 1500,
+      }),
+    );
     fixture.detectChanges();
 
-    expect(toast.toasts().length).toBe(1);
-    expect(toast.toasts()[0].message).toBe('+1× Helles für Max');
+    expect(el.querySelector('[data-testid="drinks-open-stand"]')?.textContent).toContain('15,00 €');
+    expect(toast.toasts()[0].message).toBe('+1× Helles für Max Mustermann');
     expect(toast.toasts()[0].action?.label).toBe('Rückgängig');
 
-    // Trigger Undo
+    // Trigger Undo -> refreshes stand
     toast.triggerAction(toast.toasts()[0].id);
     const delReq = http.expectOne('/api/entries/55');
     expect(delReq.request.method).toBe('DELETE');
     delReq.flush(null);
     http.expectOne((r) => r.url === '/api/activity').flush(ACTIVITY);
+    http.expectOne('/api/balances/member/2').flush(
+      makeStand(2, 'Max Mustermann', {
+        openEntriesCents: 250,
+        openEntriesCount: 1,
+        totalDueCents: 1250,
+      }),
+    );
+    fixture.detectChanges();
 
-    // Book -1 Helles
-    const minusBtn = el.querySelector<HTMLButtonElement>('[data-testid="drink-minus-100"]');
-    expect(minusBtn).toBeTruthy();
-    minusBtn?.click();
+    expect(el.querySelector('[data-testid="drinks-open-stand"]')?.textContent).toContain('12,50 €');
 
+    // Book -1 Helles -> refreshes stand
+    el.querySelector<HTMLButtonElement>('[data-testid="drink-minus-100"]')?.click();
     const minusReq = http.expectOne('/api/entries');
     expect(minusReq.request.body).toEqual({
       targetUserId: 2,
@@ -182,12 +316,21 @@ describe('DrinksComponent', () => {
     });
     minusReq.flush({ ...entry, id: 56, quantity: -1, totalCents: -250 });
     http.expectOne((r) => r.url === '/api/activity').flush(ACTIVITY);
+    http.expectOne('/api/balances/member/2').flush(
+      makeStand(2, 'Max Mustermann', {
+        openEntriesCents: 0,
+        openEntriesCount: 0,
+        totalDueCents: 1000,
+      }),
+    );
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="drinks-open-stand"]')?.textContent).toContain('10,00 €');
   });
 
-  it('rejects invalid custom euro strings and submits valid custom entry', () => {
+  it('rejects invalid custom euro strings and submits valid custom entry with stand refresh', () => {
     const el = fixture.nativeElement as HTMLElement;
-    const openBtn = el.querySelector<HTMLButtonElement>('[data-testid="open-custom-entry"]');
-    openBtn?.click();
+    el.querySelector<HTMLButtonElement>('[data-testid="open-custom-entry"]')?.click();
     fixture.detectChanges();
 
     const labelInput = el.querySelector<HTMLInputElement>('[data-testid="custom-label"]');
@@ -195,7 +338,6 @@ describe('DrinksComponent', () => {
     const submitBtn = el.querySelector<HTMLButtonElement>('[data-testid="custom-submit"]');
     expect(labelInput && priceInput && submitBtn).toBeTruthy();
 
-    // Invalid amount: negative
     if (labelInput && priceInput) {
       labelInput.value = 'Chips';
       labelInput.dispatchEvent(new Event('input'));
@@ -209,7 +351,6 @@ describe('DrinksComponent', () => {
     http.expectNone('/api/entries');
     expect(el.textContent).toContain('gültigen Betrag');
 
-    // Valid amount
     if (priceInput) {
       priceInput.value = '3,50';
       priceInput.dispatchEvent(new Event('input'));
@@ -243,6 +384,12 @@ describe('DrinksComponent', () => {
       createdAt: new Date().toISOString(),
     });
     http.expectOne((r) => r.url === '/api/activity').flush(ACTIVITY);
+    http
+      .expectOne('/api/balances/member/1')
+      .flush(makeStand(1, 'Fabi', { openEntriesCents: 850, totalDueCents: 850 }));
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="drinks-open-stand"]')?.textContent).toContain('8,50 €');
   });
 
   it('filters drinks by selected category', () => {

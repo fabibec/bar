@@ -32,7 +32,7 @@ export class ZTabsComponent {
 
   protected readonly containerClass = computed(() =>
     cn(
-      'inline-flex w-full items-center gap-1 rounded-[var(--radius-control)] bg-[var(--surface-muted)] p-1',
+      'inline-flex w-full overflow-hidden items-center gap-1 rounded-[var(--radius-control)] bg-[var(--surface-muted)] p-1',
       this.class(),
     ),
   );
@@ -40,7 +40,7 @@ export class ZTabsComponent {
   protected tabClass(tabValue: string): string {
     const active = this.value() === tabValue;
     return cn(
-      'flex-1 min-h-[36px] rounded-[calc(var(--radius-control)-3px)] px-3 py-1.5 text-[14px] font-medium transition-all cursor-pointer select-none',
+      'min-w-0 flex-1 truncate min-h-[36px] rounded-[calc(var(--radius-control)-3px)] px-1.5 sm:px-3 py-1.5 text-[12px] sm:text-[14px] font-medium transition-all cursor-pointer select-none',
       active
         ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm'
         : 'text-[var(--text-muted)] hover:text-[var(--text)]',

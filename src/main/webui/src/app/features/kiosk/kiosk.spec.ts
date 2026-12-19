@@ -5,7 +5,12 @@ import { Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DirectoryUserDto, UserDto } from '../../core/api.models';
 import { AuthService } from '../../core/auth.service';
-import type { ActivityLogDto, CatalogResponseDto, DrinkEntryDto } from '../../core/drinks.service';
+import type {
+  ActivityLogDto,
+  CatalogResponseDto,
+  DrinkEntryDto,
+  MemberStandDto,
+} from '../../core/drinks.service';
 import { ToastService } from '../../core/toast.service';
 import { KIOSK_IDLE_RESET_MS, KioskComponent } from './kiosk';
 
@@ -23,24 +28,76 @@ const MEMBER_USER: UserDto = {
 const DIRECTORY: DirectoryUserDto[] = [
   { id: 2, displayName: 'Max', avatarColor: '#34c759' },
   { id: 1, displayName: 'Anna', avatarColor: '#ff9500' },
+  ...Array.from({ length: 18 }, (_, i) => ({
+    id: i + 3,
+    displayName: `Mitglied ${String(i + 1).padStart(2, '0')}`,
+    avatarColor: '#5856d6',
+  })),
 ];
 
 const CATALOG: CatalogResponseDto = {
-  categories: [{ id: 10, name: 'Bier', color: '#ff9500', sortOrder: 1 }],
+  categories: [
+    { id: 10, name: 'Bier', color: '#ff9500', sortOrder: 1 },
+    { id: 20, name: 'Wein', color: '#af52de', sortOrder: 2 },
+  ],
   drinks: [
     {
       id: 100,
       categoryId: 10,
       name: 'Helles',
       priceCents: 250,
-      icon: '🍺',
+      icon: 'sports_bar',
       active: true,
       sortOrder: 1,
+    },
+    {
+      id: 101,
+      categoryId: 20,
+      name: 'Riesling',
+      priceCents: 400,
+      icon: 'wine_bar',
+      active: true,
+      sortOrder: 2,
     },
   ],
 };
 
 const ACTIVITY: ActivityLogDto[] = [];
+
+function makeStand(overrides: Partial<MemberStandDto> = {}): MemberStandDto {
+  return {
+    userId: 2,
+    displayName: 'Max',
+    avatarColor: '#34c759',
+    openEntriesCents: 600,
+    openEntriesCount: 3,
+    openInvoicesCents: 1200,
+    openInvoicesCount: 1,
+    totalDueCents: 1800,
+    groupedOpenDrinks: [{ label: 'Helles', quantity: 3, unitPriceCents: 200, totalCents: 600 }],
+    recentOpenEntries: [
+      {
+        id: 11,
+        label: 'Helles',
+        quantity: 1,
+        totalCents: 200,
+        createdAt: new Date().toISOString(),
+        source: 'KIOSK',
+      },
+    ],
+    openInvoices: [
+      {
+        id: 5,
+        invoiceNumber: 'RE-2026-005',
+        dueDate: '2026-12-31',
+        totalCents: 1200,
+        paidCents: 0,
+        remainingCents: 1200,
+      },
+    ],
+    ...overrides,
+  };
+}
 
 describe('KioskComponent', () => {
   let fixture: ComponentFixture<KioskComponent>;
@@ -89,26 +146,62 @@ describe('KioskComponent', () => {
     vi.useRealTimers();
   });
 
-  it('sorts directory alphabetically, forces KIOSK source, and resets selected member after 20s idle', () => {
+  it('uses 2-state flow with searchable 20-member grid, live Stand dialog, +1/Undo refresh, and idle auto-reset', () => {
     const el = fixture.nativeElement as HTMLElement;
+
+    // State 1: compact member grid with instant search (>10 members), no drink tiles yet
+    expect(el.querySelector('[data-testid="kiosk-drink-plus-100"]')).toBeNull();
     const memberBtns = Array.from(
       el.querySelectorAll<HTMLButtonElement>('[data-testid^="kiosk-member-"]'),
     );
-    expect(memberBtns.length).toBe(2);
+    expect(memberBtns.length).toBe(20);
     expect(memberBtns[0].textContent).toContain('Anna');
     expect(memberBtns[1].textContent).toContain('Max');
 
-    // Drink tile disabled before selecting member
-    const drinkPlus = el.querySelector<HTMLButtonElement>('[data-testid="kiosk-drink-plus-100"]');
-    expect(drinkPlus?.disabled).toBe(true);
+    // Filter members by search input
+    const searchInput = el.querySelector<HTMLInputElement>('[data-testid="kiosk-search-input"]');
+    expect(searchInput).toBeTruthy();
+    if (searchInput) {
+      searchInput.value = 'max';
+      searchInput.dispatchEvent(new Event('input'));
+    }
+    fixture.detectChanges();
+    expect(el.querySelectorAll('[data-testid^="kiosk-member-"]').length).toBe(1);
 
-    // Select Max
+    // Select Max -> switches to State 2 and fetches live Stand
     el.querySelector<HTMLButtonElement>('[data-testid="kiosk-member-2"]')?.click();
     fixture.detectChanges();
-    expect(drinkPlus?.disabled).toBe(false);
 
-    // Tap drink at 10s — should reset idle timer
+    http.expectOne('/api/balances/member/2').flush(makeStand());
+    fixture.detectChanges();
+
+    // Zero raw Material slug text in DOM
+    expect(el.textContent).not.toContain('sports_bar');
+    expect(el.textContent).not.toContain('wine_bar');
+    expect(el.textContent).toContain('18,00 €');
+
+    // Open Stand dialog -> refreshes stand and verifies grouped drinks, recent entries, and open invoices
+    el.querySelector<HTMLButtonElement>('[data-testid="kiosk-open-stand"]')?.click();
+    fixture.detectChanges();
+    http.expectOne('/api/balances/member/2').flush(makeStand());
+    fixture.detectChanges();
+    const standDialog = el.querySelector('[data-testid="kiosk-stand-dialog"]');
+    expect(standDialog).toBeTruthy();
+    expect(standDialog?.textContent).toContain('18,00 €');
+    expect(standDialog?.textContent).toContain('3× Helles');
+    expect(standDialog?.textContent).toContain('RE-2026-005');
+    expect(standDialog?.textContent).toContain('31.12.2026');
+    expect(standDialog?.textContent).toContain('Kiosk');
+
+    // Close Stand dialog
+    el.querySelector<HTMLButtonElement>('[aria-label="Schließen"]')?.click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="kiosk-stand-dialog"]')).toBeNull();
+
+    // Tap drink at 10s — resets idle timer and refreshes Stand
     vi.advanceTimersByTime(10_000);
+    const drinkPlus = el.querySelector<HTMLButtonElement>('[data-testid="kiosk-drink-plus-100"]');
+    expect(drinkPlus).toBeTruthy();
     drinkPlus?.click();
 
     const req = http.expectOne('/api/entries');
@@ -136,24 +229,57 @@ describe('KioskComponent', () => {
     };
     req.flush(entry);
     http.expectOne((r) => r.url === '/api/activity').flush(ACTIVITY);
+    http
+      .expectOne('/api/balances/member/2')
+      .flush(makeStand({ openEntriesCents: 850, openEntriesCount: 4, totalDueCents: 2050 }));
     fixture.detectChanges();
 
+    expect(el.textContent).toContain('20,50 €');
     expect(toast.toasts().length).toBe(1);
     expect(toast.toasts()[0].action?.label).toBe('Rückgängig');
 
-    // Still selected 19s after last tap
+    // Undo refreshes Stand
+    toast.triggerAction(toast.toasts()[0].id);
+    http.expectOne('/api/entries/90').flush(null);
+    http.expectOne((r) => r.url === '/api/activity').flush(ACTIVITY);
+    http.expectOne('/api/balances/member/2').flush(makeStand());
+    fixture.detectChanges();
+    expect(el.textContent).toContain('18,00 €');
+
+    // Open Stand dialog again, verify idle timer closes BOTH selection and Stand dialog at 20s
+    el.querySelector<HTMLButtonElement>('[data-testid="kiosk-open-stand"]')?.click();
+    fixture.detectChanges();
+    http.expectOne('/api/balances/member/2').flush(makeStand());
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="kiosk-stand-dialog"]')).toBeTruthy();
+
+    // Still active at 19s
     vi.advanceTimersByTime(KIOSK_IDLE_RESET_MS - 1000);
     fixture.detectChanges();
-    expect(
-      el.querySelector<HTMLButtonElement>('[data-testid="kiosk-drink-plus-100"]')?.disabled,
-    ).toBe(false);
+    expect(el.querySelector('[data-testid="kiosk-drink-plus-100"]')).toBeTruthy();
+    expect(el.querySelector('[data-testid="kiosk-stand-dialog"]')).toBeTruthy();
 
-    // Cleared at 20s after last tap
+    // Cleared at 20s — returns to State 1 AND closes Stand dialog
     vi.advanceTimersByTime(1000);
     fixture.detectChanges();
-    expect(
-      el.querySelector<HTMLButtonElement>('[data-testid="kiosk-drink-plus-100"]')?.disabled,
-    ).toBe(true);
+    expect(el.querySelector('[data-testid="kiosk-drink-plus-100"]')).toBeNull();
+    expect(el.querySelector('[data-testid="kiosk-stand-dialog"]')).toBeNull();
+    expect(el.querySelector('[data-testid="kiosk-search-input"]')).toBeTruthy();
+  });
+
+  it('returns to State 1 immediately when tapping Fertig', () => {
+    const el = fixture.nativeElement as HTMLElement;
+    el.querySelector<HTMLButtonElement>('[data-testid="kiosk-member-1"]')?.click();
+    fixture.detectChanges();
+    http.expectOne('/api/balances/member/1').flush(makeStand({ userId: 1, displayName: 'Anna' }));
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="kiosk-change-member"]')).toBeTruthy();
+    el.querySelector<HTMLButtonElement>('[data-testid="kiosk-change-member"]')?.click();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-testid="kiosk-drink-plus-100"]')).toBeNull();
+    expect(el.querySelectorAll('[data-testid^="kiosk-member-"]').length).toBe(20);
   });
 
   it('unlocks kiosk exit modal on valid PIN and shows error on invalid PIN and 429', () => {

@@ -226,6 +226,14 @@ export function formatKpiTemp(value: number | null): string {
   return `${value.toFixed(1).replace('.', ',')} °C`;
 }
 
+export function formatTempAxisTick(value: string | number): string {
+  const num = Number(value);
+  if (!Number.isFinite(num)) {
+    return '';
+  }
+  return Number.isInteger(num) ? `${num}°` : `${num.toFixed(1).replace('.', ',')}°`;
+}
+
 export function formatHeatingDuration(minutes: number | null): string {
   if (minutes === null || !Number.isFinite(minutes) || minutes < 0) {
     return '–';
@@ -780,8 +788,9 @@ export class HistoryComponent implements AfterViewInit {
             },
             ticks: {
               color: textMuted,
+              maxTicksLimit: 7,
               callback(value) {
-                return `${Number(value).toFixed(0)}°`;
+                return formatTempAxisTick(value);
               },
             },
           },

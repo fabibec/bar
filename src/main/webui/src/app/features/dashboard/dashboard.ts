@@ -93,7 +93,7 @@ export function formatTimer(seconds: number): string {
       <header class="flex items-end justify-between gap-3">
         <div>
           <h1 class="text-[28px] font-bold tracking-tight text-[var(--text)] leading-tight">
-            {{ auth.barName() }}
+            Übersicht
           </h1>
           <p class="mt-0.5 text-[14px] text-[var(--text-muted)]">Raumklima &amp; Heizung</p>
         </div>

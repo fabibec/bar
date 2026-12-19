@@ -1,12 +1,18 @@
 import { Component, computed, inject, type OnInit, signal } from '@angular/core';
 import {
+  Check,
   ChevronDown,
   ChevronUp,
   History,
   LucideAngularModule,
   Minus,
   Plus,
+  ReceiptText,
   RefreshCw,
+  Search,
+  Users,
+  Wallet,
+  X,
 } from 'lucide-angular';
 import type { DirectoryUserDto } from '../../core/api.models';
 import { AuthService } from '../../core/auth.service';
@@ -19,9 +25,13 @@ import {
   extractErrorMessage,
   formatEur,
   formatRelativeTime,
+  formatShortDate,
   MAX_CUSTOM_LABEL_LENGTH,
   MAX_ENTRY_NOTE_LENGTH,
+  type MemberStandDto,
   parseEurToCents,
+  type ResolvedDrinkIcon,
+  resolveDrinkIcon,
   safeHexColor,
 } from '../../core/drinks.service';
 import { LoggerService } from '../../core/logger.service';
@@ -61,6 +71,8 @@ export class DrinksComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly logger = inject(LoggerService);
 
+  private standRequestSeq = 0;
+
   protected readonly icons = {
     plus: Plus,
     minus: Minus,
@@ -68,10 +80,17 @@ export class DrinksComponent implements OnInit {
     history: History,
     chevronDown: ChevronDown,
     chevronUp: ChevronUp,
+    users: Users,
+    search: Search,
+    wallet: Wallet,
+    receipt: ReceiptText,
+    check: Check,
+    close: X,
   };
 
   protected readonly formatEur = formatEur;
   protected readonly formatRelativeTime = formatRelativeTime;
+  protected readonly formatShortDate = formatShortDate;
   protected readonly safeHexColor = safeHexColor;
   protected readonly maxLabelLength = MAX_CUSTOM_LABEL_LENGTH;
   protected readonly maxNoteLength = MAX_ENTRY_NOTE_LENGTH;
@@ -88,6 +107,14 @@ export class DrinksComponent implements OnInit {
   protected readonly selectedUserId = signal<number | null>(null);
   protected readonly selectedCategoryId = signal<number | null>(null);
   protected readonly inFlightKeys = signal<ReadonlySet<string>>(new Set());
+
+  protected readonly personPickerOpen = signal<boolean>(false);
+  protected readonly personSearchQuery = signal<string>('');
+
+  protected readonly memberStand = signal<MemberStandDto | null>(null);
+  protected readonly standLoading = signal<boolean>(false);
+  protected readonly standError = signal<string | null>(null);
+  protected readonly standDialogOpen = signal<boolean>(false);
 
   protected readonly customDialogOpen = signal<boolean>(false);
   protected readonly customLabel = signal<string>('');
@@ -116,6 +143,15 @@ export class DrinksComponent implements OnInit {
       avatarColor: me.avatarColor,
     };
     return [selfEntry, ...others];
+  });
+
+  protected readonly filteredPickerUsers = computed<DirectoryUserDto[]>(() => {
+    const query = this.personSearchQuery().trim().toLowerCase();
+    const users = this.selectableUsers();
+    if (!query) {
+      return users;
+    }
+    return users.filter((u) => u.displayName.toLowerCase().includes(query));
   });
 
   protected readonly selectedUser = computed<DirectoryUserDto | null>(() => {
@@ -171,6 +207,9 @@ export class DrinksComponent implements OnInit {
         if (this.selectedUserId() === null) {
           const fallback = this.currentUserId() ?? users[0]?.id ?? null;
           this.selectedUserId.set(fallback);
+          if (fallback !== null) {
+            this.loadMemberStand(fallback);
+          }
         }
       },
       error: (err) => {
@@ -193,6 +232,11 @@ export class DrinksComponent implements OnInit {
     });
 
     this.loadActivity();
+
+    const initialUserId = this.selectedUserId();
+    if (initialUserId !== null) {
+      this.loadMemberStand(initialUserId);
+    }
   }
 
   protected loadActivity(): void {
@@ -206,14 +250,76 @@ export class DrinksComponent implements OnInit {
     });
   }
 
+  protected loadMemberStand(userId: number): void {
+    const seq = ++this.standRequestSeq;
+    this.standLoading.set(true);
+    this.standError.set(null);
+
+    this.drinksService.getMemberStand(userId).subscribe({
+      next: (stand) => {
+        if (seq !== this.standRequestSeq || this.selectedUserId() !== userId) {
+          return;
+        }
+        this.memberStand.set(stand);
+        this.standLoading.set(false);
+      },
+      error: (err) => {
+        if (seq !== this.standRequestSeq || this.selectedUserId() !== userId) {
+          return;
+        }
+        this.standLoading.set(false);
+        this.standError.set(extractErrorMessage(err, 'Stand konnte nicht geladen werden.'));
+        this.logger.warn('drinks', 'member_stand_load_failed', { err, userId });
+      },
+    });
+  }
+
+  protected openPersonPicker(): void {
+    this.personSearchQuery.set('');
+    this.personPickerOpen.set(true);
+  }
+
+  protected onPersonSearchInput(event: Event): void {
+    const target = event.target as HTMLInputElement;
+    this.personSearchQuery.set(target.value);
+  }
+
+  protected clearPersonSearch(): void {
+    this.personSearchQuery.set('');
+  }
+
   protected selectUser(userId: number): void {
+    const changed = this.selectedUserId() !== userId;
     this.selectedUserId.set(userId);
+    this.personPickerOpen.set(false);
+    this.personSearchQuery.set('');
+    if (changed) {
+      this.memberStand.set(null);
+      this.standError.set(null);
+    }
+    this.loadMemberStand(userId);
   }
 
   protected resetToSelf(): void {
     const myId = this.currentUserId();
     if (myId !== null) {
-      this.selectedUserId.set(myId);
+      this.selectUser(myId);
+    }
+  }
+
+  protected openStandDialog(): void {
+    const userId = this.selectedUserId();
+    if (userId === null) {
+      return;
+    }
+    this.standDialogOpen.set(true);
+    this.loadMemberStand(userId);
+  }
+
+  protected retryLoadStand(): void {
+    const userId = this.selectedUserId();
+    if (userId !== null) {
+      this.loadMemberStand(userId);
     }
   }
 
@@ -223,6 +329,10 @@ export class DrinksComponent implements OnInit {
 
   protected categoryColor(categoryId: number): string {
     return safeHexColor(this.categoryMap().get(categoryId)?.color, '#007aff');
+  }
+
+  protected iconFor(drink: DrinkDto): ResolvedDrinkIcon {
+    return resolveDrinkIcon(drink.icon);
   }
 
   protected isInFlight(drinkId: number, delta: 1 | -1): boolean {
@@ -255,6 +365,9 @@ export class DrinksComponent implements OnInit {
           this.setInFlight(key, false);
           this.showBookingUndoToast(entry);
           this.loadActivity();
+          if (this.selectedUserId() === entry.targetUserId) {
+            this.loadMemberStand(entry.targetUserId);
+          }
         },
         error: (err) => {
           this.setInFlight(key, false);
@@ -343,6 +456,9 @@ export class DrinksComponent implements OnInit {
           this.customDialogOpen.set(false);
           this.showBookingUndoToast(entry);
           this.loadActivity();
+          if (this.selectedUserId() === entry.targetUserId) {
+            this.loadMemberStand(entry.targetUserId);
+          }
         },
         error: (err) => {
           this.customSubmitting.set(false);
@@ -365,14 +481,17 @@ export class DrinksComponent implements OnInit {
       ? `${qtyPrefix} ${entry.label}`
       : `${qtyPrefix} ${entry.label} für ${entry.targetDisplayName}`;
 
-    this.toast.showUndo(message, () => this.undoEntry(entry.id), 5000);
+    this.toast.showUndo(message, () => this.undoEntry(entry.id, entry.targetUserId), 5000);
   }
 
-  private undoEntry(entryId: number): void {
+  private undoEntry(entryId: number, targetUserId: number): void {
     this.drinksService.deleteEntry(entryId).subscribe({
       next: () => {
         this.toast.info('Buchung rückgängig gemacht.');
         this.loadActivity();
+        if (this.selectedUserId() === targetUserId) {
+          this.loadMemberStand(targetUserId);
+        }
       },
       error: (err) => {
         this.logger.warn('drinks', 'undo_entry_failed', { err, entryId });

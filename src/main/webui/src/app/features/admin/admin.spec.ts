@@ -234,4 +234,140 @@ describe('AdminComponent', () => {
     httpMock.expectNone('/api/settings');
     expect(fixture.nativeElement.textContent).toContain('4–8 Ziffern');
   });
+
+  it('filters members by displayName, username, or email and clears search', async () => {
+    const fixture = TestBed.createComponent(AdminComponent);
+    fixture.detectChanges();
+
+    const users: UserDto[] = [
+      USERS[0],
+      {
+        id: 2,
+        username: 'mmeier',
+        displayName: 'Max Meier',
+        email: 'max@example.test',
+        avatarColor: '#34c759',
+        active: true,
+        roles: ['member'],
+        createdAt: '2026-01-02T00:00:00Z',
+      },
+    ];
+    httpMock.expectOne('/api/users').flush(users);
+    httpMock.expectOne('/api/catalog?includeInactive=true').flush(CATALOG);
+    httpMock.expectOne('/api/settings').flush(SETTINGS);
+    httpMock.expectOne('/api/heating').flush(HEATING);
+    httpMock.expectOne('/api/activity?limit=100').flush(ACTIVITY);
+    await settle(fixture);
+
+    const el: HTMLElement = fixture.nativeElement;
+    const searchInput = el.querySelector('[data-testid="member-search-input"]') as HTMLInputElement;
+    expect(searchInput).not.toBeNull();
+
+    searchInput.value = 'mmeier';
+    searchInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Max Meier');
+    expect(el.textContent).not.toContain('admin@example.test');
+
+    searchInput.value = 'admin@example.test';
+    searchInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(el.textContent).toContain('admin@example.test');
+    expect(el.textContent).not.toContain('Max Meier');
+
+    const clearBtn = el.querySelector('[data-testid="member-search-clear"]') as HTMLButtonElement;
+    clearBtn.click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Max Meier');
+    expect(el.textContent).toContain('admin@example.test');
+  });
+
+  it('renders z-drink-icon instead of raw icon slugs and uses icon picker in catalog tab', async () => {
+    const fixture = TestBed.createComponent(AdminComponent);
+    fixture.detectChanges();
+
+    const slugCatalog: CatalogResponse = {
+      categories: CATALOG.categories,
+      drinks: [
+        {
+          id: 1,
+          categoryId: 1,
+          name: 'Helles',
+          priceCents: 250,
+          icon: 'sports_bar',
+          active: true,
+          sortOrder: 0,
+        },
+      ],
+    };
+    httpMock.expectOne('/api/users').flush(USERS);
+    httpMock.expectOne('/api/catalog?includeInactive=true').flush(slugCatalog);
+    httpMock.expectOne('/api/settings').flush(SETTINGS);
+    httpMock.expectOne('/api/heating').flush(HEATING);
+    httpMock.expectOne('/api/activity?limit=100').flush(ACTIVITY);
+    await settle(fixture);
+
+    const tabButtons = Array.from(
+      fixture.nativeElement.querySelectorAll('[role="tab"]'),
+    ) as HTMLButtonElement[];
+    tabButtons[1].click();
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('z-drink-icon svg')).not.toBeNull();
+    expect(el.textContent).not.toContain('sports_bar');
+
+    const wineOption = el.querySelector(
+      '[data-testid="drink-icon-option-wine_bar"]',
+    ) as HTMLButtonElement;
+    expect(wineOption).not.toBeNull();
+    wineOption.click();
+    fixture.detectChanges();
+    expect(wineOption.getAttribute('aria-pressed')).toBe('true');
+
+    const nameInput = el.querySelector('[data-testid="drink-name-input"]') as HTMLInputElement;
+    const priceInput = el.querySelector('[data-testid="drink-price-input"]') as HTMLInputElement;
+    nameInput.value = 'Spritz';
+    nameInput.dispatchEvent(new Event('input'));
+    priceInput.value = '4,00';
+    priceInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const saveBtn = el.querySelector('[data-testid="drink-save-btn"]') as HTMLButtonElement;
+    saveBtn.click();
+    fixture.detectChanges();
+
+    const req = httpMock.expectOne('/api/catalog/drinks');
+    expect(req.request.body.icon).toBe('wine_bar');
+    req.flush({
+      id: 2,
+      categoryId: 1,
+      name: 'Spritz',
+      priceCents: 400,
+      icon: 'wine_bar',
+      active: true,
+      sortOrder: 1,
+    });
+    await settle(fixture);
+  });
+
+  it('uses min-h-[36px] touch targets for approval and role toggle buttons', async () => {
+    const fixture = TestBed.createComponent(AdminComponent);
+    fixture.detectChanges();
+    await flushInitial(httpMock, fixture);
+
+    const el: HTMLElement = fixture.nativeElement;
+    const roleBtn = el.querySelector(
+      '[data-testid="role-toggle-1-treasurer"]',
+    ) as HTMLButtonElement;
+    expect(roleBtn.className).toContain('min-h-[36px]');
+
+    const approvalButtons = Array.from(el.querySelectorAll('button')).filter((btn) =>
+      btn.textContent?.trim().startsWith('+ '),
+    );
+    expect(approvalButtons.length).toBeGreaterThan(0);
+    for (const btn of approvalButtons) {
+      expect(btn.className).toContain('min-h-[36px]');
+    }
+  });
 });

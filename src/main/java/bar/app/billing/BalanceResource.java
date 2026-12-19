@@ -5,6 +5,7 @@ import jakarta.annotation.security.RolesAllowed;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import java.util.List;
@@ -28,6 +29,13 @@ public class BalanceResource {
   public BalanceDTO myBalance() {
     Long userId = currentUserProvider.requireCurrentUserId();
     return balanceService.getBalanceForUser(userId);
+  }
+
+  @GET
+  @Path("/member/{userId}")
+  @RolesAllowed({"kiosk", "member", "treasurer", "admin"})
+  public MemberStandDTO getMemberStand(@PathParam("userId") Long userId) {
+    return balanceService.getMemberStand(userId);
   }
 
   @GET

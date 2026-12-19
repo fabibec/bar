@@ -1,5 +1,15 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
+import {
+  Beer,
+  Coffee,
+  CupSoda,
+  Flame,
+  GlassWater,
+  type LucideIconData,
+  Martini,
+  Wine,
+} from 'lucide-angular';
 import type { Observable } from 'rxjs';
 import { isApiErrorDto } from './api.models';
 
@@ -113,8 +123,119 @@ export interface VerifyPinResponseDto {
   attemptsRemaining?: number;
 }
 
+export interface GroupedOpenDrinkDto {
+  label: string;
+  quantity: number;
+  unitPriceCents: number;
+  totalCents: number;
+}
+
+export interface RecentOpenEntryDto {
+  id: number;
+  label: string;
+  quantity: number;
+  totalCents: number;
+  createdAt: string;
+  source: 'APP' | 'KIOSK';
+}
+
+export interface OpenInvoiceSummaryDto {
+  id: number;
+  invoiceNumber: string;
+  dueDate: string;
+  totalCents: number;
+  paidCents: number;
+  remainingCents: number;
+}
+
+export interface MemberStandDto {
+  userId: number;
+  displayName: string;
+  avatarColor: string | null;
+  openEntriesCents: number;
+  openEntriesCount: number;
+  openInvoicesCents: number;
+  openInvoicesCount: number;
+  totalDueCents: number;
+  groupedOpenDrinks: GroupedOpenDrinkDto[];
+  recentOpenEntries: RecentOpenEntryDto[];
+  openInvoices: OpenInvoiceSummaryDto[];
+}
+
+export interface ResolvedDrinkIcon {
+  lucideIcon: LucideIconData | null;
+  emoji: string | null;
+}
+
+const DRINK_ICON_MAP: Readonly<Record<string, LucideIconData>> = {
+  sports_bar: Beer,
+  beer: Beer,
+  local_drink: CupSoda,
+  cup_soda: CupSoda,
+  water_drop: GlassWater,
+  glass_water: GlassWater,
+  local_bar: Martini,
+  martini: Martini,
+  wine_bar: Wine,
+  wine: Wine,
+  liquor: Flame,
+  flame: Flame,
+  coffee: Coffee,
+};
+
 const EUR_INPUT_REGEX = /^(\d+)(?:[.,](\d{1,2}))?$/;
 const SAFE_HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
+const ISO_DATE_PREFIX_REGEX = /^(\d{4})-(\d{2})-(\d{2})/;
+
+function hasNonAscii(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    if (value.charCodeAt(i) > 127) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function resolveDrinkIcon(icon: string | null | undefined): ResolvedDrinkIcon {
+  if (typeof icon !== 'string') {
+    return { lucideIcon: null, emoji: null };
+  }
+  const trimmed = icon.trim();
+  if (!trimmed) {
+    return { lucideIcon: null, emoji: null };
+  }
+  const mapped = DRINK_ICON_MAP[trimmed.toLowerCase()];
+  if (mapped) {
+    return { lucideIcon: mapped, emoji: null };
+  }
+  if (!/[a-zA-Z0-9_]/.test(trimmed) && hasNonAscii(trimmed) && trimmed.length <= 8) {
+    return { lucideIcon: null, emoji: trimmed };
+  }
+  return { lucideIcon: Beer, emoji: null };
+}
+
+export function formatShortDate(raw: string): string {
+  if (typeof raw !== 'string') {
+    return '';
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return '';
+  }
+  const dateMatch = ISO_DATE_PREFIX_REGEX.exec(trimmed);
+  if (dateMatch) {
+    return `${dateMatch[3]}.${dateMatch[2]}.${dateMatch[1]}`;
+  }
+  const parsed = Date.parse(trimmed);
+  if (!Number.isFinite(parsed)) {
+    return '';
+  }
+  const date = new Date(parsed);
+  const day = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = String(date.getFullYear());
+  return `${day}.${month}.${year}`;
+}
 
 export function formatEur(cents: number): string {
   if (!Number.isFinite(cents)) {
@@ -286,5 +407,11 @@ export class DrinksService {
 
   verifyKioskPin(pin: string): Observable<VerifyPinResponseDto> {
     return this.http.post<VerifyPinResponseDto>('/api/kiosk/verify-pin', { pin });
+  }
+
+  getMemberStand(userId: number): Observable<MemberStandDto> {
+    return this.http.get<MemberStandDto>(
+      `/api/balances/member/${encodeURIComponent(String(userId))}`,
+    );
   }
 }

@@ -213,4 +213,90 @@ describe('BillingComponent', () => {
     expect(iframe?.getAttribute('sandbox')).toBe('');
     expect(iframe?.getAttribute('srcdoc')).toContain('Hallo Bob');
   });
+
+  it('filters balances by displayName case-insensitively and clears search', async () => {
+    const fixture = TestBed.createComponent(BillingComponent);
+    fixture.detectChanges();
+
+    const manyUsers: UserDto[] = [
+      ...USERS,
+      {
+        id: 3,
+        username: 'alice',
+        displayName: 'Alice Wonder',
+        email: 'alice@example.test',
+        avatarColor: '#007aff',
+        active: true,
+        roles: ['member'],
+        createdAt: '2026-01-02T00:00:00Z',
+      },
+    ];
+    const manyBalances: BalanceDto[] = [
+      ...BALANCES,
+      {
+        userId: 3,
+        openEntriesCents: 250,
+        openEntriesCount: 1,
+        openInvoicesCents: 0,
+        openInvoicesCount: 0,
+        totalDueCents: 250,
+      },
+    ];
+
+    httpMock.expectOne('/api/balances').flush(manyBalances);
+    httpMock.expectOne('/api/users').flush(manyUsers);
+    httpMock.expectOne('/api/invoices').flush(INVOICES);
+    httpMock.expectOne('/api/outbox?limit=100').flush(OUTBOX);
+    await settle(fixture);
+
+    const searchInput = fixture.nativeElement.querySelector(
+      '[data-testid="balance-search-input"]',
+    ) as HTMLInputElement;
+    expect(searchInput).not.toBeNull();
+
+    searchInput.value = 'alice';
+    searchInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('Alice Wonder');
+    expect(el.textContent).not.toContain('Bob');
+    expect(el.textContent).toContain('1 von 2');
+
+    const clearBtn = el.querySelector('[data-testid="balance-search-clear"]') as HTMLButtonElement;
+    clearBtn.click();
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('Alice Wonder');
+    expect(el.textContent).toContain('Bob');
+  });
+
+  it('shows hint when total positive unbilled balance is zero', async () => {
+    const fixture = TestBed.createComponent(BillingComponent);
+    fixture.detectChanges();
+
+    const negativeBalances: BalanceDto[] = [
+      {
+        userId: 2,
+        openEntriesCents: -250,
+        openEntriesCount: 1,
+        openInvoicesCents: 0,
+        openInvoicesCount: 0,
+        totalDueCents: -250,
+      },
+    ];
+
+    httpMock.expectOne('/api/balances').flush(negativeBalances);
+    httpMock.expectOne('/api/users').flush(USERS);
+    httpMock.expectOne('/api/invoices').flush(INVOICES);
+    httpMock.expectOne('/api/outbox?limit=100').flush(OUTBOX);
+    await settle(fixture);
+
+    const el: HTMLElement = fixture.nativeElement;
+    const hint = el.querySelector('[data-testid="no-positive-entries-hint"]');
+    expect(hint?.textContent).toContain('Keine positiven offenen Posten zum Abrechnen');
+
+    const runBtn = el.querySelector('[data-testid="open-run-invoices-btn"]') as HTMLButtonElement;
+    expect(runBtn.disabled).toBe(true);
+  });
 });
