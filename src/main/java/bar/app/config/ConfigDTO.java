@@ -5,4 +5,8 @@ public record ConfigDTO(
     String zitadelIssuer,
     String zitadelClientId,
     String zitadelScope,
-    String barName) {}
+    String barName,
+    boolean passwordLoginEnabled,
+    boolean registrationEnabled,
+    boolean googleLoginEnabled,
+    boolean appleLoginEnabled) {}

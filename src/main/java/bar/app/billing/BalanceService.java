@@ -18,6 +18,7 @@ import java.util.List;
 public class BalanceService {
 
   private static final int RECENT_OPEN_ENTRIES_LIMIT = 15;
+  private static final int FAVORITE_DRINKS_LIMIT = 8;
 
   private final EntityManager em;
 
@@ -84,6 +85,7 @@ public class BalanceService {
     List<MemberStandDTO.GroupedDrink> groupedOpenDrinks = fetchGroupedOpenDrinks(userId);
     List<MemberStandDTO.RecentOpenEntry> recentOpenEntries = fetchRecentOpenEntries(userId);
     List<MemberStandDTO.OpenInvoiceSummary> openInvoices = fetchOpenInvoices(userId);
+    List<Long> favoriteDrinkIds = fetchFavoriteDrinkIds(userId);
 
     return new MemberStandDTO(
         user.id,
@@ -96,19 +98,20 @@ public class BalanceService {
         balance.totalDueCents(),
         groupedOpenDrinks,
         recentOpenEntries,
-        openInvoices);
+        openInvoices,
+        favoriteDrinkIds);
   }
 
   private List<MemberStandDTO.GroupedDrink> fetchGroupedOpenDrinks(Long userId) {
     @SuppressWarnings("unchecked")
     List<Object[]> rows =
         em.createNativeQuery(
-                "SELECT label, SUM(quantity), unit_price_cents, SUM(total_cents) "
+                "SELECT drink_id, label, unit_price_cents, SUM(quantity), SUM(total_cents) "
                     + "FROM drink_entry "
                     + "WHERE target_user_id = :userId "
                     + "AND invoice_id IS NULL "
                     + "AND deleted_at IS NULL "
-                    + "GROUP BY label, unit_price_cents "
+                    + "GROUP BY drink_id, label, unit_price_cents "
                     + "HAVING SUM(quantity) <> 0 "
                     + "ORDER BY SUM(total_cents) DESC, label ASC")
             .setParameter("userId", userId)
@@ -116,11 +119,42 @@ public class BalanceService {
 
     List<MemberStandDTO.GroupedDrink> result = new ArrayList<>(rows.size());
     for (Object[] row : rows) {
-      String label = (String) row[0];
-      int quantity = Math.toIntExact(((Number) row[1]).longValue());
+      Long drinkId = row[0] == null ? null : ((Number) row[0]).longValue();
+      String label = (String) row[1];
       int unitPriceCents = Math.toIntExact(((Number) row[2]).longValue());
-      int totalCents = Math.toIntExact(((Number) row[3]).longValue());
-      result.add(new MemberStandDTO.GroupedDrink(label, quantity, unitPriceCents, totalCents));
+      int quantity = Math.toIntExact(((Number) row[3]).longValue());
+      int totalCents = Math.toIntExact(((Number) row[4]).longValue());
+      result.add(
+          new MemberStandDTO.GroupedDrink(drinkId, label, quantity, unitPriceCents, totalCents));
+    }
+    return List.copyOf(result);
+  }
+
+  private List<Long> fetchFavoriteDrinkIds(Long userId) {
+    @SuppressWarnings("unchecked")
+    List<Object> rows =
+        em.createNativeQuery(
+                "SELECT e.drink_id "
+                    + "FROM drink_entry e "
+                    + "JOIN drink d ON d.id = e.drink_id "
+                    + "WHERE e.target_user_id = :userId "
+                    + "AND e.drink_id IS NOT NULL "
+                    + "AND e.deleted_at IS NULL "
+                    + "AND d.active = true "
+                    + "GROUP BY e.drink_id "
+                    + "HAVING SUM(e.quantity) > 0 "
+                    + "ORDER BY SUM(e.quantity) DESC, MAX(e.created_at) DESC, e.drink_id ASC "
+                    + "LIMIT :limit")
+            .setParameter("userId", userId)
+            .setParameter("limit", FAVORITE_DRINKS_LIMIT)
+            .getResultList();
+
+    if (rows.isEmpty()) {
+      return List.of();
+    }
+    List<Long> result = new ArrayList<>(rows.size());
+    for (Object row : rows) {
+      result.add(((Number) row).longValue());
     }
     return List.copyOf(result);
   }

@@ -226,13 +226,16 @@ describe('DashboardComponent', () => {
 
   it('shows trend pill and link status for online, offline, and error states', () => {
     const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('[data-testid="trend-pill"]')?.textContent).toContain('Stabil');
+    expect(el.querySelector('[data-testid="trend-pill"]')?.textContent).not.toContain('–');
+
     mockSmarthome.setSnapshot(makeSnapshot({ trend: 'colder' }));
     fixture.detectChanges();
-    expect(el.querySelector('[data-testid="trend-pill"]')?.textContent).toContain('↓');
+    expect(el.querySelector('[data-testid="trend-pill"]')?.textContent).toContain('Kälter');
 
     mockSmarthome.setSnapshot(makeSnapshot({ trend: 'warmer', relayOnline: false }), false);
     fixture.detectChanges();
-    expect(el.querySelector('[data-testid="trend-pill"]')?.textContent).toContain('↑');
+    expect(el.querySelector('[data-testid="trend-pill"]')?.textContent).toContain('Wärmer');
     expect(el.querySelector('[data-testid="link-status"]')?.textContent).toContain('OFFLINE');
 
     mockSmarthome.setSnapshot(makeSnapshot({ lastError: 'Shelly timeout' }));
@@ -350,5 +353,19 @@ describe('DashboardComponent', () => {
     expect(el.querySelector('[data-testid="quick-action-drinks"]')).toBeNull();
     expect(el.querySelector('[data-testid="quick-action-kiosk"]')).toBeNull();
     expect(el.querySelector('[data-testid="quick-action-account"]')).toBeNull();
+  });
+
+  it('uses ZardUI semantic card directives and z-alert for smarthome errors', () => {
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelectorAll('[z-card-header]').length).toBeGreaterThanOrEqual(2);
+    expect(el.querySelectorAll('[z-card-title]').length).toBeGreaterThanOrEqual(2);
+    expect(el.querySelectorAll('[z-card-content]').length).toBeGreaterThanOrEqual(2);
+
+    mockSmarthome.setSnapshot(makeSnapshot({ lastError: 'Relay unreachable' }));
+    fixture.detectChanges();
+
+    const alertEl = el.querySelector('z-alert');
+    expect(alertEl).not.toBeNull();
+    expect(alertEl?.textContent).toContain('Relay unreachable');
   });
 });

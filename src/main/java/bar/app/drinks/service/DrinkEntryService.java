@@ -11,6 +11,7 @@ import bar.app.user.entity.AppUser;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import jakarta.persistence.TypedQuery;
 import jakarta.transaction.Transactional;
 import java.time.Instant;
@@ -41,7 +42,11 @@ public class DrinkEntryService {
   public DrinkEntryDTO createEntry(CreateDrinkEntryRequest request, AppUser caller) {
     ValidatedEntryInput input = DrinkEntryValidation.validateCreateRequest(request, caller);
 
-    AppUser target = AppUser.findById(input.targetUserId());
+    // Lock the target user row on removals so concurrent decrements cannot race below zero.
+    AppUser target =
+        input.quantity() < 0
+            ? em.find(AppUser.class, input.targetUserId(), LockModeType.PESSIMISTIC_WRITE)
+            : AppUser.findById(input.targetUserId());
     DrinkEntryValidation.validateTargetUser(target);
 
     Drink drink = null;
@@ -49,6 +54,29 @@ public class DrinkEntryService {
       drink = Drink.findById(input.drinkId());
     }
     ResolvedLineItem lineItem = resolveLineItem(input, drink);
+
+    if (input.quantity() < 0) {
+      if (input.drinkId() == null) {
+        throw AppException.badRequest(
+            "negative_custom_entry_not_allowed",
+            "Freie Ausgaben müssen eine positive Anzahl haben");
+      }
+      long currentOpenQty = fetchOpenDrinkQuantity(target.id, input.drinkId());
+      if (currentOpenQty <= 0 || currentOpenQty + input.quantity() < 0) {
+        LOG.warnf(
+            "event=drink_entry_negative_rejected actorUserId=%d targetUserId=%d drinkId=%d openQty=%d requestedQty=%d",
+            caller.id, target.id, input.drinkId(), currentOpenQty, input.quantity());
+        throw AppException.badRequest(
+            "negative_quantity_not_allowed",
+            currentOpenQty <= 0
+                ? "Kein offener Eintrag für " + lineItem.label() + " zum Entfernen vorhanden"
+                : "Es können maximal "
+                    + currentOpenQty
+                    + "× "
+                    + lineItem.label()
+                    + " entfernt werden");
+      }
+    }
 
     DrinkEntry entry = new DrinkEntry();
     entry.targetUserId = target.id;
@@ -202,6 +230,21 @@ public class DrinkEntryService {
         + "× "
         + label
         + ") storniert";
+  }
+
+  private long fetchOpenDrinkQuantity(Long targetUserId, Long drinkId) {
+    Long openQty =
+        em.createQuery(
+                "SELECT COALESCE(SUM(e.quantity), 0) FROM DrinkEntry e "
+                    + "WHERE e.targetUserId = :targetUserId "
+                    + "AND e.drinkId = :drinkId "
+                    + "AND e.invoiceId IS NULL "
+                    + "AND e.deletedAt IS NULL",
+                Long.class)
+            .setParameter("targetUserId", targetUserId)
+            .setParameter("drinkId", drinkId)
+            .getSingleResult();
+    return openQty == null ? 0L : openQty;
   }
 
   private Map<Long, String> loadDisplayNames(List<DrinkEntry> rows) {

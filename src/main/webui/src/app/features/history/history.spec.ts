@@ -152,7 +152,7 @@ describe('HistoryComponent', () => {
     );
   });
 
-  it('requests exact hours when switching timeframe segments', () => {
+  it('requests exact hours when switching timeframe tabs', () => {
     httpMock.expectOne('/api/history?hours=24').flush(makeResponse({ hours: 24 }));
     fixture.detectChanges();
 
@@ -165,9 +165,10 @@ describe('HistoryComponent', () => {
     ];
 
     for (const item of cases) {
-      const btn = el.querySelector(`[data-testid="timeframe-${item.hours}"]`) as HTMLButtonElement;
-      expect(btn.textContent?.trim()).toBe(item.label);
-      btn.click();
+      const tabButtons = Array.from(el.querySelectorAll('[role="tab"]')) as HTMLButtonElement[];
+      const btn = tabButtons.find((b) => b.textContent?.trim() === item.label);
+      expect(btn).toBeDefined();
+      btn?.click();
       fixture.detectChanges();
 
       const req = httpMock.expectOne(`/api/history?hours=${item.hours}`);
@@ -236,9 +237,10 @@ describe('HistoryComponent', () => {
   it('ignores stale out-of-order responses when switching timeframe quickly', () => {
     const req24 = httpMock.expectOne('/api/history?hours=24');
 
-    const btn168 = fixture.nativeElement.querySelector(
-      '[data-testid="timeframe-168"]',
-    ) as HTMLButtonElement;
+    const tabButtons = Array.from(
+      fixture.nativeElement.querySelectorAll('[role="tab"]'),
+    ) as HTMLButtonElement[];
+    const btn168 = tabButtons.find((b) => b.textContent?.trim() === '7T') as HTMLButtonElement;
     btn168.click();
     fixture.detectChanges();
 
@@ -265,5 +267,58 @@ describe('HistoryComponent', () => {
     expect(fixture.nativeElement.querySelector('[data-testid="kpi-avg"]')?.textContent).toContain(
       '25,5 °C',
     );
+  });
+
+  it('paginates switch events at 10 per page and resets to page 1 on timeframe change', () => {
+    const switches = Array.from({ length: 14 }, (_, idx) => ({
+      recordedAt: `2026-12-19T${String(10 + Math.floor(idx / 2)).padStart(2, '0')}:${idx % 2 === 0 ? '00' : '30'}:00Z`,
+      isOn: idx % 2 === 0,
+    }));
+
+    httpMock.expectOne('/api/history?hours=24').flush(makeResponse({ switches }));
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const rowsPage1 = el.querySelectorAll('[data-testid="switch-events-table"] tbody tr');
+    expect(rowsPage1.length).toBe(10);
+
+    const pagination = el.querySelector(
+      '[data-testid="switch-events-pagination"]',
+    ) as HTMLElement | null;
+    expect(pagination).not.toBeNull();
+    expect(pagination?.textContent).toContain('1–10 von 14');
+
+    const page2Btn = pagination?.querySelector(
+      '[data-testid="pagination-page-2"]',
+    ) as HTMLButtonElement;
+    page2Btn.click();
+    fixture.detectChanges();
+
+    const rowsPage2 = el.querySelectorAll('[data-testid="switch-events-table"] tbody tr');
+    expect(rowsPage2.length).toBe(4);
+    expect(pagination?.textContent).toContain('11–14 von 14');
+
+    // Switching timeframe resets switch events pagination back to page 1
+    const tabButtons = Array.from(el.querySelectorAll('[role="tab"]')) as HTMLButtonElement[];
+    const tab7d = tabButtons.find((b) => b.textContent?.trim() === '7T') as HTMLButtonElement;
+    tab7d.click();
+    fixture.detectChanges();
+
+    httpMock.expectOne('/api/history?hours=168').flush(makeResponse({ hours: 168, switches }));
+    fixture.detectChanges();
+
+    expect(el.querySelectorAll('[data-testid="switch-events-table"] tbody tr').length).toBe(10);
+    expect(el.querySelector('[data-testid="switch-events-pagination"]')?.textContent).toContain(
+      '1–10 von 14',
+    );
+  });
+
+  it('renders z-empty for switch events when no relay switches occurred', () => {
+    httpMock.expectOne('/api/history?hours=24').flush(makeResponse({ switches: [] }));
+    fixture.detectChanges();
+
+    const el: HTMLElement = fixture.nativeElement;
+    const card = el.querySelector('[data-testid="switch-events-card"]');
+    expect(card?.querySelector('z-empty')).not.toBeNull();
   });
 });

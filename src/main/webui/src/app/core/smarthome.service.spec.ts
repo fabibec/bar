@@ -1,8 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
-import type { DeviceSnapshotDto } from './api.models';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { DeviceSnapshotDto, UserDto } from './api.models';
+import { AuthService } from './auth.service';
 import { SmarthomeService } from './smarthome.service';
 import { ToastService } from './toast.service';
 
@@ -24,9 +25,22 @@ const VALID_SNAPSHOT: DeviceSnapshotDto = {
   updatedAt: '2026-12-19T13:00:00Z',
 };
 
+const MEMBER_USER: UserDto = {
+  id: 3,
+  username: 'alice',
+  displayName: 'Alice',
+  email: 'alice@example.test',
+  avatarColor: '#18181b',
+  active: true,
+  roles: ['member'],
+  createdAt: '2026-01-01T00:00:00Z',
+};
+
 describe('SmarthomeService', () => {
   let service: SmarthomeService;
   let toast: ToastService;
+  let auth: AuthService;
+  const originalWebSocket = globalThis.WebSocket;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -34,6 +48,12 @@ describe('SmarthomeService', () => {
     });
     service = TestBed.inject(SmarthomeService);
     toast = TestBed.inject(ToastService);
+    auth = TestBed.inject(AuthService);
+  });
+
+  afterEach(() => {
+    service.disconnect();
+    globalThis.WebSocket = originalWebSocket;
   });
 
   it('accepts valid DeviceSnapshotDto frames and updates signals', () => {
@@ -85,5 +105,76 @@ describe('SmarthomeService', () => {
     expect(toast.toasts().length).toBe(1);
     expect(toast.toasts()[0].variant).toBe('error');
     expect(toast.toasts()[0].message).toBe('Shelly relay is currently offline');
+  });
+
+  it('connects to /ws/devices in zitadel mode using cookie auth without bearer subprotocol', () => {
+    const ctorCalls: Array<{ url: string; protocols: string | string[] | undefined }> = [];
+    class FakeWebSocket {
+      static readonly CONNECTING = 0;
+      static readonly OPEN = 1;
+      readyState = FakeWebSocket.OPEN;
+      onopen: (() => void) | null = null;
+      onmessage: ((e: MessageEvent) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onclose: (() => void) | null = null;
+      close = vi.fn();
+      send = vi.fn();
+      constructor(url: string, protocols?: string | string[]) {
+        ctorCalls.push({ url, protocols });
+      }
+    }
+    globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+
+    auth.setStateForTesting({
+      config: {
+        authMode: 'zitadel',
+        zitadelIssuer: 'https://auth.example.test',
+        zitadelClientId: 'bar-web',
+        zitadelScope: 'openid profile email',
+        barName: 'Bar',
+      },
+      user: MEMBER_USER,
+    });
+    TestBed.flushEffects();
+
+    expect(ctorCalls.length).toBe(1);
+    expect(ctorCalls[0].url).toMatch(/^wss?:\/\/[^/]+\/ws\/devices$/);
+    expect(ctorCalls[0].protocols).toBeUndefined();
+  });
+
+  it('connects with ?devUserId query parameter in dev mode', () => {
+    const ctorCalls: Array<{ url: string; protocols: string | string[] | undefined }> = [];
+    class FakeWebSocket {
+      static readonly CONNECTING = 0;
+      static readonly OPEN = 1;
+      readyState = FakeWebSocket.OPEN;
+      onopen: (() => void) | null = null;
+      onmessage: ((e: MessageEvent) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onclose: (() => void) | null = null;
+      close = vi.fn();
+      send = vi.fn();
+      constructor(url: string, protocols?: string | string[]) {
+        ctorCalls.push({ url, protocols });
+      }
+    }
+    globalThis.WebSocket = FakeWebSocket as unknown as typeof WebSocket;
+
+    auth.setStateForTesting({
+      config: {
+        authMode: 'dev',
+        zitadelIssuer: '',
+        zitadelClientId: '',
+        zitadelScope: '',
+        barName: 'Bar',
+      },
+      user: MEMBER_USER,
+      devUserId: 3,
+    });
+    TestBed.flushEffects();
+
+    expect(ctorCalls.length).toBe(1);
+    expect(ctorCalls[0].url).toMatch(/^wss?:\/\/[^/]+\/ws\/devices\?devUserId=3$/);
+    expect(ctorCalls[0].protocols).toBeUndefined();
   });
 });

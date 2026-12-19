@@ -1,12 +1,12 @@
 import { Component, computed, inject, type OnInit, signal } from '@angular/core';
 import {
+  Check,
   Flame,
   KeyRound,
   LucideAngularModule,
   Pencil,
   Plus,
   RefreshCw,
-  ScrollText,
   Search,
   Trash2,
   UserCheck,
@@ -41,23 +41,51 @@ import { LoggerService } from '../../core/logger.service';
 import { ToastService } from '../../core/toast.service';
 import { UserService } from '../../core/user.service';
 import {
-  DRINK_ICON_OPTIONS,
-  DrinkIconComponent,
+  ZAlertComponent,
   ZAvatarComponent,
   ZBadgeComponent,
   type ZBadgeVariants,
   ZButtonComponent,
   ZCardComponent,
+  ZCardContentDirective,
+  ZCardDescriptionDirective,
+  ZCardFooterDirective,
+  ZCardHeaderDirective,
+  ZCardTitleDirective,
+  ZEmptyComponent,
   ZInputDirective,
+  ZPaginationComponent,
   ZSelectDirective,
   ZSeparatorComponent,
   ZSkeletonComponent,
   ZSwitchComponent,
   type ZTabItem,
+  ZTableBodyDirective,
+  ZTableCellDirective,
+  ZTableDirective,
+  ZTableHeadDirective,
+  ZTableHeaderDirective,
+  ZTableRowDirective,
   ZTabsComponent,
 } from '../../shared/components';
 
 type ActivityFilter = 'ALL' | ActivityCategory;
+
+const USERS_PAGE_SIZE = 10;
+const DRINKS_PAGE_SIZE = 10;
+const ACTIVITY_PAGE_SIZE = 12;
+
+const CATEGORY_COLORS = [
+  '#FF9500',
+  '#007AFF',
+  '#34C759',
+  '#AF52DE',
+  '#FF3B30',
+  '#FF2D55',
+  '#5856D6',
+  '#00C7BE',
+  '#8E8E93',
+] as const;
 
 const ASSIGNABLE_ROLES: readonly AppRole[] = [
   'member',
@@ -98,16 +126,29 @@ const ACTIVITY_LABELS: Record<ActivityFilter, string> = {
   standalone: true,
   imports: [
     LucideAngularModule,
-    DrinkIconComponent,
+    ZAlertComponent,
     ZAvatarComponent,
     ZBadgeComponent,
     ZButtonComponent,
     ZCardComponent,
+    ZCardContentDirective,
+    ZCardDescriptionDirective,
+    ZCardFooterDirective,
+    ZCardHeaderDirective,
+    ZCardTitleDirective,
+    ZEmptyComponent,
     ZInputDirective,
+    ZPaginationComponent,
     ZSelectDirective,
     ZSeparatorComponent,
     ZSkeletonComponent,
     ZSwitchComponent,
+    ZTableBodyDirective,
+    ZTableCellDirective,
+    ZTableDirective,
+    ZTableHeadDirective,
+    ZTableHeaderDirective,
+    ZTableRowDirective,
     ZTabsComponent,
   ],
   template: `
@@ -135,19 +176,19 @@ const ACTIVITY_LABELS: Record<ActivityFilter, string> = {
       <z-tabs [items]="tabs" [(value)]="activeTab" />
 
       @if (errorMessage()) {
-        <z-card class="border-[var(--danger)]/30 bg-[var(--danger-soft)]">
-          <div class="flex items-center justify-between gap-3">
-            <p class="text-[14px] font-medium text-[var(--danger)]">{{ errorMessage() }}</p>
+        <z-alert variant="destructive" title="Daten konnten nicht geladen werden">
+          <div class="mt-1 flex flex-wrap items-center justify-between gap-3">
+            <span>{{ errorMessage() }}</span>
             <button z-button variant="outline" size="sm" type="button" (click)="loadAll()">
               Erneut laden
             </button>
           </div>
-        </z-card>
+        </z-alert>
       }
 
       <!-- TAB 1: NUTZER -->
       @if (activeTab() === 'users') {
-        <div class="space-y-6">
+        <div class="space-y-5">
           @if (pendingUsers().length > 0) {
             <section class="space-y-3">
               <div class="flex items-center gap-2">
@@ -159,48 +200,55 @@ const ACTIVITY_LABELS: Record<ActivityFilter, string> = {
 
               <div class="grid gap-3 sm:grid-cols-2">
                 @for (user of pendingUsers(); track user.id) {
-                  <z-card class="border-[var(--warning)]/40 bg-[var(--warning-soft)]/50 space-y-3">
-                    <div class="flex items-center gap-3">
+                  <z-card
+                    [padded]="false"
+                    class="border-[var(--warning)]/40 bg-[var(--warning-soft)]/30"
+                  >
+                    <div z-card-header class="flex-row items-center gap-3 space-y-0">
                       <z-avatar [name]="user.displayName" [color]="user.avatarColor" size="md" />
                       <div class="min-w-0">
-                        <p class="truncate text-[15px] font-semibold text-[var(--text)]">
+                        <p z-card-title class="truncate text-[15px]">
                           {{ user.displayName }}
                         </p>
-                        <p class="truncate text-[12px] text-[var(--text-muted)]">
+                        <p z-card-description class="truncate text-[12px]">
                           {{ user.email ?? user.username }}
                         </p>
                       </div>
                     </div>
 
-                    <div class="flex flex-wrap gap-1.5">
-                      @for (role of extraApprovalRoles; track role) {
-                        <button
-                          type="button"
-                          (click)="toggleApprovalExtraRole(user.id, role)"
-                          class="min-h-[36px] rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors cursor-pointer"
-                          [class]="
-                            isApprovalRoleSelected(user.id, role)
-                              ? 'bg-[var(--accent)] text-white'
-                              : 'bg-[var(--surface)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
-                          "
-                        >
-                          + {{ roleLabel(role) }}
-                        </button>
-                      }
+                    <div z-card-content class="pb-3">
+                      <div class="flex flex-wrap gap-1.5">
+                        @for (role of extraApprovalRoles; track role) {
+                          <button
+                            type="button"
+                            (click)="toggleApprovalExtraRole(user.id, role)"
+                            class="min-h-[36px] rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors cursor-pointer"
+                            [class]="
+                              isApprovalRoleSelected(user.id, role)
+                                ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
+                                : 'bg-[var(--surface)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                            "
+                          >
+                            + {{ roleLabel(role) }}
+                          </button>
+                        }
+                      </div>
                     </div>
 
-                    <button
-                      z-button
-                      variant="default"
-                      size="sm"
-                      class="w-full"
-                      type="button"
-                      [attr.data-testid]="'approve-user-' + user.id"
-                      [disabled]="busyUserId() === user.id"
-                      (click)="approveUser(user)"
-                    >
-                      Freigeben
-                    </button>
+                    <div z-card-footer>
+                      <button
+                        z-button
+                        variant="default"
+                        size="sm"
+                        class="w-full"
+                        type="button"
+                        [attr.data-testid]="'approve-user-' + user.id"
+                        [disabled]="busyUserId() === user.id"
+                        (click)="approveUser(user)"
+                      >
+                        Freigeben
+                      </button>
+                    </div>
                   </z-card>
                 }
               </div>
@@ -208,112 +256,142 @@ const ACTIVITY_LABELS: Record<ActivityFilter, string> = {
           }
 
           <section class="space-y-3">
-            <h2 class="text-[17px] font-semibold text-[var(--text)]">
-              Mitglieder ({{ activeMembers().length }})
-            </h2>
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-[17px] font-semibold text-[var(--text)]">
+                Mitglieder ({{ activeMembers().length }})
+              </h2>
+              @if (memberSearch().trim().length > 0) {
+                <span
+                  data-testid="member-search-count"
+                  class="text-[12px] text-[var(--text-muted)] tabular-nums"
+                >
+                  {{ filteredMembers().length }} von {{ activeMembers().length }} Mitgliedern
+                </span>
+              }
+            </div>
 
             @if (loading() && users().length === 0) {
-              <z-skeleton class="h-40 w-full rounded-[var(--radius-card)]" />
+              <z-skeleton class="h-44 w-full rounded-[var(--radius-card)]" />
             } @else {
-              <div class="space-y-2">
-                <div class="relative">
-                  <span
-                    aria-hidden="true"
-                    class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 inline-flex text-[var(--text-muted)]"
+              <div class="relative">
+                <span
+                  aria-hidden="true"
+                  class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 inline-flex text-[var(--text-muted)]"
+                >
+                  <lucide-icon [img]="searchIcon" [size]="16" />
+                </span>
+                <input
+                  z-input
+                  type="search"
+                  data-testid="member-search-input"
+                  aria-label="Mitglied suchen"
+                  placeholder="Nach Name, Benutzername oder E-Mail suchen…"
+                  class="pl-10 pr-10"
+                  [value]="memberSearch()"
+                  (input)="onMemberSearchChange($any($event.target).value)"
+                />
+                @if (memberSearch().length > 0) {
+                  <button
+                    type="button"
+                    data-testid="member-search-clear"
+                    aria-label="Suche löschen"
+                    (click)="clearMemberSearch()"
+                    class="absolute right-2 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)] cursor-pointer"
                   >
-                    <lucide-icon [img]="searchIcon" [size]="16" />
-                  </span>
-                  <input
-                    z-input
-                    type="search"
-                    data-testid="member-search-input"
-                    aria-label="Mitglied suchen"
-                    placeholder="Nach Name, Benutzername oder E-Mail suchen…"
-                    class="pl-10 pr-10"
-                    [value]="memberSearch()"
-                    (input)="memberSearch.set($any($event.target).value)"
-                  />
-                  @if (memberSearch().length > 0) {
-                    <button
-                      type="button"
-                      data-testid="member-search-clear"
-                      aria-label="Suche löschen"
-                      (click)="memberSearch.set('')"
-                      class="absolute right-2 top-1/2 -translate-y-1/2 flex h-8 w-8 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)] cursor-pointer"
-                    >
-                      <lucide-icon [img]="clearIcon" [size]="15" />
-                    </button>
-                  }
-                </div>
-                @if (memberSearch().trim().length > 0) {
-                  <p
-                    data-testid="member-search-count"
-                    class="px-1 text-[12px] text-[var(--text-muted)] tabular-nums"
-                  >
-                    {{ filteredMembers().length }} von {{ activeMembers().length }} Mitgliedern
-                  </p>
+                    <lucide-icon [img]="clearIcon" [size]="15" />
+                  </button>
                 }
               </div>
 
               @if (filteredMembers().length === 0) {
-                <z-card class="py-8 text-center">
-                  <p class="text-[14px] font-medium text-[var(--text)]">
-                    Keine Mitglieder für „{{ memberSearch().trim() }}“ gefunden
-                  </p>
-                </z-card>
+                <z-empty
+                  title="Keine Mitglieder gefunden"
+                  [description]="
+                    memberSearch().trim().length > 0
+                      ? 'Keine Mitglieder für „' + memberSearch().trim() + '“ gefunden.'
+                      : 'Es sind aktuell keine aktiven Mitglieder vorhanden.'
+                  "
+                />
               } @else {
-                <div class="space-y-3">
-                  @for (user of filteredMembers(); track user.id) {
-                    <z-card class="space-y-3">
-                      <div class="flex items-center justify-between gap-3">
-                        <div class="flex min-w-0 items-center gap-3">
-                          <z-avatar [name]="user.displayName" [color]="user.avatarColor" size="md" />
-                          <div class="min-w-0">
-                            <div class="flex items-center gap-2">
-                              <p class="truncate text-[15px] font-semibold text-[var(--text)]">
-                                {{ user.displayName }}
-                              </p>
-                              @if (!user.active) {
-                                <z-badge variant="secondary">Inaktiv</z-badge>
-                              }
-                            </div>
-                            <p class="truncate text-[12px] text-[var(--text-muted)]">
-                              {{ user.email ?? user.username }}
-                            </p>
-                          </div>
-                        </div>
-                        <div class="flex shrink-0 items-center gap-2">
-                          <span class="hidden text-[12px] text-[var(--text-muted)] sm:inline">Aktiv</span>
-                          <z-switch
-                            [checked]="user.active"
-                            [disabled]="busyUserId() === user.id"
-                            [ariaLabel]="user.displayName + ' aktiv'"
-                            (checkedChange)="toggleUserActive(user, $event)"
-                          />
-                        </div>
-                      </div>
-
-                      <div class="flex flex-wrap gap-1.5">
-                        @for (role of assignableRoles; track role) {
-                          <button
-                            type="button"
-                            [attr.data-testid]="'role-toggle-' + user.id + '-' + role"
-                            [disabled]="busyUserId() === user.id"
-                            (click)="toggleRole(user, role)"
-                            class="min-h-[36px] rounded-full px-3 py-1.5 text-[12px] font-medium transition-all cursor-pointer disabled:opacity-50"
-                            [class]="
-                              user.roles.includes(role)
-                                ? 'bg-[var(--accent)] text-white shadow-sm'
-                                : 'bg-[var(--surface-muted)] text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)]'
-                            "
-                          >
-                            {{ roleLabel(role) }}
-                          </button>
+                <z-card [padded]="false" class="overflow-hidden">
+                  <div class="overflow-x-auto">
+                    <table z-table data-testid="members-table">
+                      <thead z-table-header>
+                        <tr z-table-row class="hover:bg-transparent">
+                          <th z-table-head>Mitglied</th>
+                          <th z-table-head>Rollen</th>
+                          <th z-table-head class="text-right">Aktiv</th>
+                        </tr>
+                      </thead>
+                      <tbody z-table-body>
+                        @for (user of paginatedMembers(); track user.id) {
+                          <tr z-table-row>
+                            <td z-table-cell class="min-w-[200px]">
+                              <div class="flex min-w-0 items-center gap-3">
+                                <z-avatar
+                                  [name]="user.displayName"
+                                  [color]="user.avatarColor"
+                                  size="md"
+                                />
+                                <div class="min-w-0">
+                                  <div class="flex items-center gap-2">
+                                    <p class="truncate text-[14px] font-semibold text-[var(--text)]">
+                                      {{ user.displayName }}
+                                    </p>
+                                    @if (!user.active) {
+                                      <z-badge variant="secondary">Inaktiv</z-badge>
+                                    }
+                                  </div>
+                                  <p class="truncate text-[12px] text-[var(--text-muted)]">
+                                    {{ user.email ?? user.username }}
+                                  </p>
+                                </div>
+                              </div>
+                            </td>
+                            <td z-table-cell class="min-w-[260px]">
+                              <div class="flex flex-wrap gap-1.5">
+                                @for (role of assignableRoles; track role) {
+                                  <button
+                                    type="button"
+                                    [attr.data-testid]="'role-toggle-' + user.id + '-' + role"
+                                    [disabled]="busyUserId() === user.id"
+                                    (click)="toggleRole(user, role)"
+                                    class="min-h-[36px] rounded-full px-3 py-1.5 text-[12px] font-medium transition-colors cursor-pointer disabled:opacity-50"
+                                    [class]="
+                                      user.roles.includes(role)
+                                        ? 'bg-[var(--accent)] text-[var(--accent-foreground)] shadow-xs'
+                                        : 'bg-[var(--surface-muted)] text-[var(--text-muted)] hover:text-[var(--text)] border border-[var(--border)]'
+                                    "
+                                  >
+                                    {{ roleLabel(role) }}
+                                  </button>
+                                }
+                              </div>
+                            </td>
+                            <td z-table-cell class="text-right">
+                              <div class="inline-flex items-center justify-end">
+                                <z-switch
+                                  [checked]="user.active"
+                                  [disabled]="busyUserId() === user.id"
+                                  [ariaLabel]="user.displayName + ' aktiv'"
+                                  (checkedChange)="toggleUserActive(user, $event)"
+                                />
+                              </div>
+                            </td>
+                          </tr>
                         }
-                      </div>
-                    </z-card>
-                  }
-                </div>
+                      </tbody>
+                    </table>
+                  </div>
+                </z-card>
+
+                <z-pagination
+                  data-testid="users-pagination"
+                  [totalItems]="filteredMembers().length"
+                  [pageSize]="usersPageSize"
+                  [(page)]="usersPage"
+                  itemLabel="Mitglieder"
+                />
               }
             }
           </section>
@@ -322,11 +400,14 @@ const ACTIVITY_LABELS: Record<ActivityFilter, string> = {
 
       <!-- TAB 2: GETRÄNKE -->
       @if (activeTab() === 'catalog') {
-        <div class="space-y-6">
+        <div class="space-y-5">
           <!-- Categories -->
-          <z-card class="space-y-4">
-            <div class="flex items-center justify-between">
-              <h2 class="text-[17px] font-semibold text-[var(--text)]">Kategorien</h2>
+          <z-card [padded]="false">
+            <div z-card-header class="flex-row items-center justify-between space-y-0">
+              <div class="space-y-1">
+                <h2 z-card-title>Kategorien</h2>
+                <p z-card-description>Farbzuordnung für die Getränkeübersicht</p>
+              </div>
               @if (editingCategoryId() !== null) {
                 <button z-button variant="ghost" size="sm" type="button" (click)="resetCategoryForm()">
                   Abbrechen
@@ -334,75 +415,111 @@ const ACTIVITY_LABELS: Record<ActivityFilter, string> = {
               }
             </div>
 
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_110px_auto]">
-              <input
-                z-input
-                type="text"
-                maxlength="40"
-                placeholder="Kategoriename (z. B. Bier)"
-                [value]="categoryName()"
-                (input)="categoryName.set($any($event.target).value)"
-              />
-              <input
-                z-input
-                type="color"
-                aria-label="Kategoriefarbe"
-                class="h-[44px] cursor-pointer p-1"
-                [value]="categoryColor()"
-                (input)="categoryColor.set($any($event.target).value)"
-              />
-              <button
-                z-button
-                variant="default"
-                type="button"
-                [disabled]="catalogBusy()"
-                (click)="saveCategory()"
-              >
-                <lucide-icon [img]="plusIcon" [size]="16" />
-                {{ editingCategoryId() !== null ? 'Aktualisieren' : 'Hinzufügen' }}
-              </button>
-            </div>
-            @if (categoryError()) {
-              <p class="text-[13px] font-medium text-[var(--danger)]">{{ categoryError() }}</p>
-            }
-
-            <div class="flex flex-wrap gap-2">
-              @for (cat of categories(); track cat.id) {
-                <div
-                  class="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] py-1 pl-2.5 pr-1.5"
+            <div z-card-content class="space-y-4">
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
+                <input
+                  z-input
+                  type="text"
+                  maxlength="40"
+                  data-testid="category-name-input"
+                  placeholder="Kategoriename (z. B. Bier)"
+                  [value]="categoryName()"
+                  (input)="categoryName.set($any($event.target).value)"
+                />
+                <button
+                  z-button
+                  variant="default"
+                  type="button"
+                  data-testid="category-save-btn"
+                  [disabled]="catalogBusy()"
+                  (click)="saveCategory()"
                 >
-                  <span
-                    class="h-3 w-3 rounded-full"
-                    [style.background-color]="safeHexColor(cat.color)"
-                  ></span>
-                  <span class="text-[13px] font-medium text-[var(--text)]">{{ cat.name }}</span>
-                  <button
-                    type="button"
-                    aria-label="Kategorie bearbeiten"
-                    class="rounded-full p-1 text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
-                    (click)="startEditCategory(cat)"
-                  >
-                    <lucide-icon [img]="pencilIcon" [size]="13" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="Kategorie löschen"
-                    class="rounded-full p-1 text-[var(--text-muted)] hover:text-[var(--danger)] cursor-pointer"
-                    (click)="deleteCategory(cat)"
-                  >
-                    <lucide-icon [img]="trashIcon" [size]="13" />
-                  </button>
+                  <lucide-icon [img]="plusIcon" [size]="16" />
+                  {{ editingCategoryId() !== null ? 'Aktualisieren' : 'Hinzufügen' }}
+                </button>
+              </div>
+
+              <div class="space-y-2">
+                <span class="block text-[13px] font-medium text-[var(--text)]">Farbe</span>
+                <div
+                  role="radiogroup"
+                  aria-label="Kategoriefarbe"
+                  class="flex flex-wrap items-center gap-2.5"
+                >
+                  @for (swatch of categoryColors; track swatch) {
+                    <button
+                      type="button"
+                      role="radio"
+                      [attr.data-testid]="'category-color-' + swatch"
+                      [attr.aria-label]="'Farbe ' + swatch"
+                      [attr.aria-checked]="isCategoryColorSelected(swatch)"
+                      (click)="categoryColor.set(swatch)"
+                      class="inline-flex h-9 w-9 items-center justify-center rounded-full transition-transform active:scale-95 cursor-pointer"
+                      [style.background-color]="swatch"
+                      [class]="
+                        isCategoryColorSelected(swatch)
+                          ? 'ring-2 ring-[var(--text)] ring-offset-2 ring-offset-[var(--surface)] scale-105'
+                          : 'opacity-85 hover:opacity-100'
+                      "
+                    >
+                      @if (isCategoryColorSelected(swatch)) {
+                        <lucide-icon
+                          [img]="checkIcon"
+                          [size]="16"
+                          class="text-white"
+                          [strokeWidth]="2.75"
+                        />
+                      }
+                    </button>
+                  }
                 </div>
+              </div>
+
+              @if (categoryError()) {
+                <z-alert variant="destructive">{{ categoryError() }}</z-alert>
               }
+
+              <div class="flex flex-wrap gap-2">
+                @for (cat of categories(); track cat.id) {
+                  <div
+                    class="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] py-1 pl-2.5 pr-1.5"
+                  >
+                    <span
+                      class="h-3 w-3 rounded-full"
+                      [style.background-color]="safeHexColor(cat.color)"
+                    ></span>
+                    <span class="text-[13px] font-medium text-[var(--text)]">{{ cat.name }}</span>
+                    <button
+                      type="button"
+                      aria-label="Kategorie bearbeiten"
+                      class="rounded-full p-1 text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
+                      (click)="startEditCategory(cat)"
+                    >
+                      <lucide-icon [img]="pencilIcon" [size]="13" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Kategorie löschen"
+                      class="rounded-full p-1 text-[var(--text-muted)] hover:text-[var(--danger)] cursor-pointer"
+                      (click)="deleteCategory(cat)"
+                    >
+                      <lucide-icon [img]="trashIcon" [size]="13" />
+                    </button>
+                  </div>
+                }
+              </div>
             </div>
           </z-card>
 
           <!-- Drink form -->
-          <z-card class="space-y-4">
-            <div class="flex items-center justify-between">
-              <h2 class="text-[17px] font-semibold text-[var(--text)]">
-                {{ editingDrinkId() !== null ? 'Getränk bearbeiten' : 'Neues Getränk' }}
-              </h2>
+          <z-card [padded]="false">
+            <div z-card-header class="flex-row items-center justify-between space-y-0">
+              <div class="space-y-1">
+                <h2 z-card-title>
+                  {{ editingDrinkId() !== null ? 'Getränk bearbeiten' : 'Neues Getränk' }}
+                </h2>
+                <p z-card-description>Name, Preis in Euro und optionale Kategorie</p>
+              </div>
               @if (editingDrinkId() !== null) {
                 <button z-button variant="ghost" size="sm" type="button" (click)="resetDrinkForm()">
                   Abbrechen
@@ -410,80 +527,44 @@ const ACTIVITY_LABELS: Record<ActivityFilter, string> = {
               }
             </div>
 
-            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <input
-                z-input
-                type="text"
-                maxlength="60"
-                data-testid="drink-name-input"
-                placeholder="Name (z. B. Pils 0,5l)"
-                [value]="drinkName()"
-                (input)="drinkName.set($any($event.target).value)"
-              />
-              <input
-                z-input
-                type="text"
-                inputmode="decimal"
-                data-testid="drink-price-input"
-                placeholder="Preis in € (z. B. 2,50)"
-                [value]="drinkPriceInput()"
-                (input)="drinkPriceInput.set($any($event.target).value)"
-              />
-              <select
-                z-select
-                [value]="drinkCategoryId() ?? ''"
-                (change)="onDrinkCategoryChange($any($event.target).value)"
-              >
-                <option value="">Ohne Kategorie</option>
-                @for (cat of categories(); track cat.id) {
-                  <option [value]="cat.id">{{ cat.name }}</option>
-                }
-              </select>
+            <div z-card-content class="space-y-4">
+              <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <input
+                  z-input
+                  type="text"
+                  maxlength="60"
+                  data-testid="drink-name-input"
+                  placeholder="Name (z. B. Pils 0,5l)"
+                  [value]="drinkName()"
+                  (input)="drinkName.set($any($event.target).value)"
+                />
+                <input
+                  z-input
+                  type="text"
+                  inputmode="decimal"
+                  data-testid="drink-price-input"
+                  placeholder="Preis in € (z. B. 2,50)"
+                  [value]="drinkPriceInput()"
+                  (input)="drinkPriceInput.set($any($event.target).value)"
+                />
+                <select
+                  z-select
+                  [value]="drinkCategoryId() ?? ''"
+                  (change)="onDrinkCategoryChange($any($event.target).value)"
+                >
+                  <option value="">Ohne Kategorie</option>
+                  @for (cat of categories(); track cat.id) {
+                    <option [value]="cat.id">{{ cat.name }}</option>
+                  }
+                </select>
+              </div>
+
+              @if (drinkError()) {
+                <z-alert variant="destructive">{{ drinkError() }}</z-alert>
+              }
             </div>
 
-            <div class="space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="text-[13px] font-medium text-[var(--text)]">Icon (optional)</span>
-                @if (drinkIcon()) {
-                  <button
-                    type="button"
-                    (click)="drinkIcon.set('')"
-                    class="text-[12px] font-medium text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
-                  >
-                    Entfernen
-                  </button>
-                }
-              </div>
-              <div
-                role="group"
-                aria-label="Getränke-Icon wählen"
-                class="flex flex-wrap gap-2"
-              >
-                @for (option of drinkIconOptions; track option.value) {
-                  <button
-                    type="button"
-                    [attr.data-testid]="'drink-icon-option-' + option.value"
-                    [attr.aria-pressed]="isDrinkIconSelected(option.value)"
-                    (click)="selectDrinkIcon(option.value)"
-                    class="inline-flex min-h-[40px] items-center gap-2 rounded-xl border px-3 py-1.5 text-[13px] font-medium transition-all cursor-pointer"
-                    [class]="
-                      isDrinkIconSelected(option.value)
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)] shadow-sm'
-                        : 'border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)] hover:text-[var(--text)]'
-                    "
-                  >
-                    <z-drink-icon [icon]="option.value" [size]="18" />
-                    <span>{{ option.label }}</span>
-                  </button>
-                }
-              </div>
-            </div>
-
-            @if (drinkError()) {
-              <p class="text-[13px] font-medium text-[var(--danger)]">{{ drinkError() }}</p>
-            }
-
-            <div class="flex justify-end">
+            <div z-card-footer class="justify-end">
               <button
                 z-button
                 variant="default"
@@ -498,235 +579,274 @@ const ACTIVITY_LABELS: Record<ActivityFilter, string> = {
           </z-card>
 
           <!-- Drink list -->
-          <z-card [padded]="false" class="divide-y divide-[var(--border)] overflow-hidden">
-            @for (drink of drinks(); track drink.id) {
-              <div class="flex items-center justify-between gap-3 px-4 py-3">
-                <div class="flex min-w-0 items-center gap-3">
-                  @if (drink.icon?.trim()) {
-                    <div
-                      class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-muted)] text-[var(--text-muted)]"
-                    >
-                      <z-drink-icon [icon]="drink.icon" [size]="18" />
-                    </div>
-                  }
-                  <div class="min-w-0">
-                    <div class="flex items-center gap-2">
-                      <p
-                        class="truncate text-[15px] font-semibold"
-                        [class.text-[var(--text)]]="drink.active"
-                        [class.text-[var(--text-muted)]]="!drink.active"
-                        [class.line-through]="!drink.active"
-                      >
-                        {{ drink.name }}
-                      </p>
-                      @if (!drink.active) {
-                        <z-badge variant="secondary">Archiviert</z-badge>
+          @if (drinks().length === 0) {
+            <z-empty
+              title="Noch keine Getränke"
+              description="Lege oben das erste Getränk für den Katalog an."
+            />
+          } @else {
+            <div class="space-y-2">
+              <z-card [padded]="false" class="overflow-hidden">
+                <div class="overflow-x-auto">
+                  <table z-table data-testid="drinks-table">
+                    <thead z-table-header>
+                      <tr z-table-row class="hover:bg-transparent">
+                        <th z-table-head>Getränk</th>
+                        <th z-table-head>Kategorie</th>
+                        <th z-table-head class="text-right">Preis</th>
+                        <th z-table-head class="text-right">Aktiv</th>
+                        <th z-table-head class="text-right">Aktionen</th>
+                      </tr>
+                    </thead>
+                    <tbody z-table-body>
+                      @for (drink of paginatedDrinks(); track drink.id) {
+                        <tr z-table-row>
+                          <td z-table-cell class="min-w-[160px]">
+                            <div class="flex items-center gap-2.5">
+                              <span
+                                [attr.data-testid]="'drink-category-dot-' + drink.id"
+                                aria-hidden="true"
+                                class="h-2.5 w-2.5 shrink-0 rounded-full"
+                                [style.background-color]="categoryColorById(drink.categoryId)"
+                              ></span>
+                              <span
+                                class="truncate text-[14px] font-semibold"
+                                [class.text-[var(--text)]]="drink.active"
+                                [class.text-[var(--text-muted)]]="!drink.active"
+                                [class.line-through]="!drink.active"
+                              >
+                                {{ drink.name }}
+                              </span>
+                              @if (!drink.active) {
+                                <z-badge variant="secondary">Archiviert</z-badge>
+                              }
+                            </div>
+                          </td>
+                          <td z-table-cell class="whitespace-nowrap text-[13px] text-[var(--text-muted)]">
+                            {{ categoryNameById(drink.categoryId) }}
+                          </td>
+                          <td
+                            z-table-cell
+                            class="whitespace-nowrap text-right font-semibold text-[var(--text)] tabular-nums"
+                          >
+                            {{ formatEur(drink.priceCents) }}
+                          </td>
+                          <td z-table-cell class="text-right">
+                            <div class="inline-flex items-center justify-end">
+                              <z-switch
+                                [checked]="drink.active"
+                                [disabled]="catalogBusy()"
+                                [ariaLabel]="drink.name + ' aktiv'"
+                                (checkedChange)="toggleDrinkActive(drink, $event)"
+                              />
+                            </div>
+                          </td>
+                          <td z-table-cell class="text-right">
+                            <div class="inline-flex items-center justify-end gap-1">
+                              <button
+                                z-button
+                                variant="ghost"
+                                size="icon"
+                                type="button"
+                                class="h-9 w-9 min-h-0 min-w-0"
+                                aria-label="Getränk bearbeiten"
+                                (click)="startEditDrink(drink)"
+                              >
+                                <lucide-icon [img]="pencilIcon" [size]="15" />
+                              </button>
+                              <button
+                                z-button
+                                variant="ghost"
+                                size="icon"
+                                type="button"
+                                class="h-9 w-9 min-h-0 min-w-0 text-[var(--danger)]"
+                                aria-label="Getränk entfernen"
+                                [disabled]="catalogBusy()"
+                                (click)="deleteDrink(drink)"
+                              >
+                                <lucide-icon [img]="trashIcon" [size]="15" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
                       }
-                    </div>
-                    <p class="text-[12px] text-[var(--text-muted)]">
-                      {{ categoryNameById(drink.categoryId) }}
-                    </p>
-                  </div>
+                    </tbody>
+                  </table>
                 </div>
+              </z-card>
 
-                <div class="flex shrink-0 items-center gap-2">
-                  <span class="mr-1 text-[15px] font-semibold text-[var(--text)] tabular-nums">
-                    {{ formatEur(drink.priceCents) }}
-                  </span>
-                  <z-switch
-                    [checked]="drink.active"
-                    [disabled]="catalogBusy()"
-                    [ariaLabel]="drink.name + ' aktiv'"
-                    (checkedChange)="toggleDrinkActive(drink, $event)"
-                  />
-                  <button
-                    z-button
-                    variant="ghost"
-                    size="icon"
-                    type="button"
-                    class="h-9 w-9 min-h-0 min-w-0"
-                    aria-label="Getränk bearbeiten"
-                    (click)="startEditDrink(drink)"
-                  >
-                    <lucide-icon [img]="pencilIcon" [size]="15" />
-                  </button>
-                  <button
-                    z-button
-                    variant="ghost"
-                    size="icon"
-                    type="button"
-                    class="h-9 w-9 min-h-0 min-w-0 text-[var(--danger)]"
-                    aria-label="Getränk entfernen"
-                    [disabled]="catalogBusy()"
-                    (click)="deleteDrink(drink)"
-                  >
-                    <lucide-icon [img]="trashIcon" [size]="15" />
-                  </button>
-                </div>
-              </div>
-            }
-          </z-card>
+              <z-pagination
+                data-testid="drinks-pagination"
+                [totalItems]="drinks().length"
+                [pageSize]="drinksPageSize"
+                [(page)]="drinksPage"
+                itemLabel="Getränke"
+              />
+            </div>
+          }
         </div>
       }
 
       <!-- TAB 3: EINSTELLUNGEN -->
       @if (activeTab() === 'settings') {
-        <div class="space-y-6">
-          <z-card class="space-y-4">
-            <h2 class="text-[17px] font-semibold text-[var(--text)]">Bar &amp; Zahlung</h2>
-
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div class="space-y-1.5">
-                <label for="s-bar-name" class="text-[13px] font-medium text-[var(--text)]">
-                  Bar-Name
-                </label>
-                <input
-                  id="s-bar-name"
-                  z-input
-                  type="text"
-                  maxlength="60"
-                  [value]="barName()"
-                  (input)="barName.set($any($event.target).value)"
-                />
-              </div>
-
-              <div class="space-y-1.5">
-                <label for="s-due-days" class="text-[13px] font-medium text-[var(--text)]">
-                  Zahlungsziel (Tage, 1–90)
-                </label>
-                <input
-                  id="s-due-days"
-                  z-input
-                  type="number"
-                  min="1"
-                  max="90"
-                  [value]="invoiceDueDays()"
-                  (input)="invoiceDueDays.set($any($event.target).value)"
-                />
-              </div>
-
-              <div class="space-y-1.5 sm:col-span-2">
-                <label for="s-paypal" class="text-[13px] font-medium text-[var(--text)]">
-                  PayPal.me Vorlage
-                </label>
-                <input
-                  id="s-paypal"
-                  z-input
-                  type="url"
-                  maxlength="200"
-                  placeholder="https://paypal.me/deinname"
-                  [value]="paypalMeTemplate()"
-                  (input)="paypalMeTemplate.set($any($event.target).value)"
-                />
-              </div>
-
-              <div class="space-y-1.5">
-                <label for="s-iban" class="text-[13px] font-medium text-[var(--text)]">IBAN</label>
-                <input
-                  id="s-iban"
-                  z-input
-                  type="text"
-                  maxlength="64"
-                  [value]="iban()"
-                  (input)="iban.set($any($event.target).value)"
-                />
-              </div>
-
-              <div class="space-y-1.5">
-                <label for="s-holder" class="text-[13px] font-medium text-[var(--text)]">
-                  Kontoinhaber
-                </label>
-                <input
-                  id="s-holder"
-                  z-input
-                  type="text"
-                  maxlength="120"
-                  [value]="accountHolder()"
-                  (input)="accountHolder.set($any($event.target).value)"
-                />
-              </div>
+        <div class="space-y-5">
+          <z-card [padded]="false">
+            <div z-card-header>
+              <h2 z-card-title>Bar &amp; Zahlung</h2>
+              <p z-card-description>Rechnungsdaten, E-Mail-Vorlagen und Kiosk-Sicherheit</p>
             </div>
 
-            <z-separator />
-
-            <h3 class="text-[15px] font-semibold text-[var(--text)]">E-Mail-Texte</h3>
-            <div class="grid grid-cols-1 gap-4">
-              <div class="space-y-1.5">
-                <label for="s-from" class="text-[13px] font-medium text-[var(--text)]">
-                  Absendername
-                </label>
-                <input
-                  id="s-from"
-                  z-input
-                  type="text"
-                  maxlength="80"
-                  [value]="emailFromName()"
-                  (input)="emailFromName.set($any($event.target).value)"
-                />
-              </div>
-              <div class="space-y-1.5">
-                <label for="s-intro" class="text-[13px] font-medium text-[var(--text)]">
-                  Einleitungstext
-                </label>
-                <textarea
-                  id="s-intro"
-                  z-input
-                  rows="3"
-                  maxlength="1000"
-                  [value]="emailIntro()"
-                  (input)="emailIntro.set($any($event.target).value)"
-                ></textarea>
-              </div>
-            </div>
-
-            <z-separator />
-
-            <div class="space-y-3">
-              <div class="flex items-center justify-between">
-                <div class="flex items-center gap-2">
-                  <lucide-icon [img]="keyIcon" [size]="16" class="text-[var(--text-muted)]" />
-                  <h3 class="text-[15px] font-semibold text-[var(--text)]">Kiosk Exit-PIN</h3>
+            <div z-card-content class="space-y-4">
+              <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div class="space-y-1.5">
+                  <label for="s-bar-name" class="block text-[13px] font-medium text-[var(--text)]">
+                    Bar-Name
+                  </label>
+                  <input
+                    id="s-bar-name"
+                    z-input
+                    type="text"
+                    maxlength="60"
+                    [value]="barName()"
+                    (input)="barName.set($any($event.target).value)"
+                  />
                 </div>
-                <z-badge [variant]="kioskPinConfigured() ? 'success' : 'secondary'">
-                  {{ kioskPinConfigured() ? 'Gesetzt' : 'Nicht gesetzt' }}
-                </z-badge>
+
+                <div class="space-y-1.5">
+                  <label for="s-due-days" class="block text-[13px] font-medium text-[var(--text)]">
+                    Zahlungsziel (Tage, 1–90)
+                  </label>
+                  <input
+                    id="s-due-days"
+                    z-input
+                    type="number"
+                    min="1"
+                    max="90"
+                    [value]="invoiceDueDays()"
+                    (input)="invoiceDueDays.set($any($event.target).value)"
+                  />
+                </div>
+
+                <div class="space-y-1.5 sm:col-span-2">
+                  <label for="s-paypal" class="block text-[13px] font-medium text-[var(--text)]">
+                    PayPal.me Vorlage
+                  </label>
+                  <input
+                    id="s-paypal"
+                    z-input
+                    type="url"
+                    maxlength="200"
+                    placeholder="https://paypal.me/deinname"
+                    [value]="paypalMeTemplate()"
+                    (input)="paypalMeTemplate.set($any($event.target).value)"
+                  />
+                </div>
+
+                <div class="space-y-1.5">
+                  <label for="s-iban" class="block text-[13px] font-medium text-[var(--text)]">
+                    IBAN
+                  </label>
+                  <input
+                    id="s-iban"
+                    z-input
+                    type="text"
+                    maxlength="64"
+                    [value]="iban()"
+                    (input)="iban.set($any($event.target).value)"
+                  />
+                </div>
+
+                <div class="space-y-1.5">
+                  <label for="s-holder" class="block text-[13px] font-medium text-[var(--text)]">
+                    Kontoinhaber
+                  </label>
+                  <input
+                    id="s-holder"
+                    z-input
+                    type="text"
+                    maxlength="120"
+                    [value]="accountHolder()"
+                    (input)="accountHolder.set($any($event.target).value)"
+                  />
+                </div>
               </div>
 
-              <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
-                <input
-                  z-input
-                  type="password"
-                  inputmode="numeric"
-                  autocomplete="new-password"
-                  maxlength="8"
-                  data-testid="settings-pin-input"
-                  placeholder="Neue PIN (4–8 Ziffern)"
-                  [value]="newKioskPin()"
-                  (input)="onPinInput($any($event.target).value)"
-                />
-                @if (kioskPinConfigured()) {
-                  <button
-                    z-button
-                    variant="outline"
-                    type="button"
-                    (click)="toggleClearPin()"
-                  >
-                    {{ clearKioskPin() ? 'Löschen abbrechen' : 'PIN entfernen' }}
-                  </button>
+              <z-separator />
+
+              <h3 class="text-[15px] font-semibold text-[var(--text)]">E-Mail-Texte</h3>
+              <div class="grid grid-cols-1 gap-4">
+                <div class="space-y-1.5">
+                  <label for="s-from" class="block text-[13px] font-medium text-[var(--text)]">
+                    Absendername
+                  </label>
+                  <input
+                    id="s-from"
+                    z-input
+                    type="text"
+                    maxlength="80"
+                    [value]="emailFromName()"
+                    (input)="emailFromName.set($any($event.target).value)"
+                  />
+                </div>
+                <div class="space-y-1.5">
+                  <label for="s-intro" class="block text-[13px] font-medium text-[var(--text)]">
+                    Einleitungstext
+                  </label>
+                  <textarea
+                    id="s-intro"
+                    z-input
+                    rows="3"
+                    maxlength="1000"
+                    [value]="emailIntro()"
+                    (input)="emailIntro.set($any($event.target).value)"
+                  ></textarea>
+                </div>
+              </div>
+
+              <z-separator />
+
+              <div class="space-y-3">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2">
+                    <lucide-icon [img]="keyIcon" [size]="16" class="text-[var(--text-muted)]" />
+                    <h3 class="text-[15px] font-semibold text-[var(--text)]">Kiosk Exit-PIN</h3>
+                  </div>
+                  <z-badge [variant]="kioskPinConfigured() ? 'success' : 'secondary'">
+                    {{ kioskPinConfigured() ? 'Gesetzt' : 'Nicht gesetzt' }}
+                  </z-badge>
+                </div>
+
+                <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+                  <input
+                    z-input
+                    type="password"
+                    inputmode="numeric"
+                    autocomplete="new-password"
+                    maxlength="8"
+                    data-testid="settings-pin-input"
+                    placeholder="Neue PIN (4–8 Ziffern)"
+                    [value]="newKioskPin()"
+                    (input)="onPinInput($any($event.target).value)"
+                  />
+                  @if (kioskPinConfigured()) {
+                    <button z-button variant="outline" type="button" (click)="toggleClearPin()">
+                      {{ clearKioskPin() ? 'Löschen abbrechen' : 'PIN entfernen' }}
+                    </button>
+                  }
+                </div>
+                @if (clearKioskPin()) {
+                  <z-alert variant="warning">
+                    Die gespeicherte Kiosk-PIN wird beim Speichern entfernt.
+                  </z-alert>
                 }
               </div>
-              @if (clearKioskPin()) {
-                <p class="text-[12px] text-[var(--warning)]">
-                  Die gespeicherte Kiosk-PIN wird beim Speichern entfernt.
-                </p>
+
+              @if (settingsError()) {
+                <z-alert variant="destructive">{{ settingsError() }}</z-alert>
               }
             </div>
 
-            @if (settingsError()) {
-              <p class="text-[13px] font-medium text-[var(--danger)]">{{ settingsError() }}</p>
-            }
-
-            <div class="flex justify-end pt-2">
+            <div z-card-footer class="justify-end">
               <button
                 z-button
                 variant="default"
@@ -741,64 +861,69 @@ const ACTIVITY_LABELS: Record<ActivityFilter, string> = {
           </z-card>
 
           <!-- Heating Defaults -->
-          <z-card class="space-y-4">
-            <div class="flex items-center gap-2">
-              <lucide-icon [img]="flameIcon" [size]="18" class="text-[var(--warning)]" />
-              <h2 class="text-[17px] font-semibold text-[var(--text)]">Heizung Standardwerte</h2>
+          <z-card [padded]="false">
+            <div z-card-header>
+              <div class="flex items-center gap-2">
+                <lucide-icon [img]="flameIcon" [size]="18" class="text-[var(--warning)]" />
+                <h2 z-card-title>Heizung Standardwerte</h2>
+              </div>
+              <p z-card-description>Voreinstellungen für Automatikbetrieb und Abschaltung</p>
             </div>
 
-            <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-              <div class="space-y-1.5">
-                <label for="h-target" class="text-[13px] font-medium text-[var(--text)]">
-                  Zieltemperatur (°C)
-                </label>
-                <input
-                  id="h-target"
-                  z-input
-                  type="number"
-                  step="0.5"
-                  [min]="heatingBounds.minTargetC"
-                  [max]="heatingBounds.maxTargetC"
-                  [value]="heatingTarget()"
-                  (input)="heatingTarget.set($any($event.target).value)"
-                />
+            <div z-card-content class="space-y-4">
+              <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <div class="space-y-1.5">
+                  <label for="h-target" class="block text-[13px] font-medium text-[var(--text)]">
+                    Zieltemperatur (°C)
+                  </label>
+                  <input
+                    id="h-target"
+                    z-input
+                    type="number"
+                    step="0.5"
+                    [min]="heatingBounds.minTargetC"
+                    [max]="heatingBounds.maxTargetC"
+                    [value]="heatingTarget()"
+                    (input)="heatingTarget.set($any($event.target).value)"
+                  />
+                </div>
+
+                <div class="space-y-1.5">
+                  <label for="h-hyst" class="block text-[13px] font-medium text-[var(--text)]">
+                    Hysterese (°C)
+                  </label>
+                  <input
+                    id="h-hyst"
+                    z-input
+                    type="number"
+                    step="0.1"
+                    [min]="heatingBounds.minHysteresisC"
+                    [max]="heatingBounds.maxHysteresisC"
+                    [value]="heatingHysteresis()"
+                    (input)="heatingHysteresis.set($any($event.target).value)"
+                  />
+                </div>
+
+                <div class="space-y-1.5">
+                  <label for="h-shut" class="block text-[13px] font-medium text-[var(--text)]">
+                    Abschaltzeit (HH:mm)
+                  </label>
+                  <input
+                    id="h-shut"
+                    z-input
+                    type="time"
+                    [value]="heatingShutdown()"
+                    (input)="heatingShutdown.set($any($event.target).value)"
+                  />
+                </div>
               </div>
 
-              <div class="space-y-1.5">
-                <label for="h-hyst" class="text-[13px] font-medium text-[var(--text)]">
-                  Hysterese (°C)
-                </label>
-                <input
-                  id="h-hyst"
-                  z-input
-                  type="number"
-                  step="0.1"
-                  [min]="heatingBounds.minHysteresisC"
-                  [max]="heatingBounds.maxHysteresisC"
-                  [value]="heatingHysteresis()"
-                  (input)="heatingHysteresis.set($any($event.target).value)"
-                />
-              </div>
-
-              <div class="space-y-1.5">
-                <label for="h-shut" class="text-[13px] font-medium text-[var(--text)]">
-                  Abschaltzeit (HH:mm)
-                </label>
-                <input
-                  id="h-shut"
-                  z-input
-                  type="time"
-                  [value]="heatingShutdown()"
-                  (input)="heatingShutdown.set($any($event.target).value)"
-                />
-              </div>
+              @if (heatingError()) {
+                <z-alert variant="destructive">{{ heatingError() }}</z-alert>
+              }
             </div>
 
-            @if (heatingError()) {
-              <p class="text-[13px] font-medium text-[var(--danger)]">{{ heatingError() }}</p>
-            }
-
-            <div class="flex justify-end">
+            <div z-card-footer class="justify-end">
               <button
                 z-button
                 variant="secondary"
@@ -815,16 +940,19 @@ const ACTIVITY_LABELS: Record<ActivityFilter, string> = {
 
       <!-- TAB 4: PROTOKOLL -->
       @if (activeTab() === 'audit') {
-        <div class="space-y-4">
-          <div class="flex flex-wrap gap-2">
+        <div class="space-y-5">
+          <div
+            data-testid="audit-filter-strip"
+            class="flex flex-nowrap gap-2 overflow-x-auto scrollbar-none pb-0.5"
+          >
             @for (cat of activityFilters; track cat) {
               <button
                 type="button"
                 (click)="selectActivityFilter(cat)"
-                class="min-h-[34px] rounded-full px-3.5 py-1 text-[13px] font-medium transition-colors cursor-pointer"
+                class="shrink-0 min-h-[34px] rounded-full px-3.5 py-1 text-[13px] font-medium transition-colors cursor-pointer"
                 [class]="
                   activityFilter() === cat
-                    ? 'bg-[var(--accent)] text-white shadow-sm'
+                    ? 'bg-[var(--accent)] text-[var(--accent-foreground)] shadow-xs'
                     : 'bg-[var(--surface)] border border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
                 "
               >
@@ -834,46 +962,73 @@ const ACTIVITY_LABELS: Record<ActivityFilter, string> = {
           </div>
 
           @if (filteredActivity().length === 0) {
-            <z-card class="py-8 text-center">
-              <div
-                class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--surface-muted)] text-[var(--text-muted)]"
-              >
-                <lucide-icon [img]="scrollIcon" [size]="22" />
-              </div>
-              <p class="text-[15px] font-medium text-[var(--text)]">Keine Protokolleinträge</p>
-            </z-card>
+            <z-empty
+              title="Keine Protokolleinträge"
+              description="Für den gewählten Filter liegen aktuell keine Ereignisse vor."
+            />
           } @else {
-            <z-card [padded]="false" class="divide-y divide-[var(--border)] overflow-hidden">
-              @for (entry of filteredActivity(); track entry.id) {
-                <div class="flex items-start justify-between gap-3 px-4 py-3">
-                  <div class="min-w-0 space-y-0.5">
-                    <div class="flex flex-wrap items-center gap-1.5">
-                      <z-badge [variant]="categoryBadgeVariant(entry.category)">
-                        {{ entry.category }}
-                      </z-badge>
-                      <z-badge variant="outline">{{ sourceLabel(entry.source) }}</z-badge>
-                      <span class="text-[12px] text-[var(--text-muted)] tabular-nums">
-                        {{ formatDateTime(entry.createdAt) }}
-                      </span>
-                    </div>
-                    <p class="text-[14px] font-medium text-[var(--text)]">{{ entry.summary }}</p>
-                    @if (entry.actorDisplayName || entry.targetDisplayName) {
-                      <p class="text-[12px] text-[var(--text-muted)]">
-                        @if (entry.actorDisplayName) {
-                          Von: {{ entry.actorDisplayName }}
-                        }
-                        @if (entry.actorDisplayName && entry.targetDisplayName) {
-                          ·
-                        }
-                        @if (entry.targetDisplayName) {
-                          Für: {{ entry.targetDisplayName }}
-                        }
-                      </p>
-                    }
-                  </div>
+            <div class="space-y-2">
+              <z-card [padded]="false" class="overflow-hidden">
+                <div class="overflow-x-auto">
+                  <table z-table data-testid="activity-table">
+                    <thead z-table-header>
+                      <tr z-table-row class="hover:bg-transparent">
+                        <th z-table-head>Kategorie</th>
+                        <th z-table-head>Ereignis</th>
+                        <th z-table-head>Quelle</th>
+                        <th z-table-head class="text-right">Zeitpunkt</th>
+                      </tr>
+                    </thead>
+                    <tbody z-table-body>
+                      @for (entry of paginatedActivity(); track entry.id) {
+                        <tr z-table-row>
+                          <td z-table-cell class="whitespace-nowrap">
+                            <z-badge [variant]="categoryBadgeVariant(entry.category)">
+                              {{ entry.category }}
+                            </z-badge>
+                          </td>
+                          <td z-table-cell class="min-w-[220px]">
+                            <p class="text-[14px] font-medium text-[var(--text)]">
+                              {{ entry.summary }}
+                            </p>
+                            @if (entry.actorDisplayName || entry.targetDisplayName) {
+                              <p class="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                                @if (entry.actorDisplayName) {
+                                  Von: {{ entry.actorDisplayName }}
+                                }
+                                @if (entry.actorDisplayName && entry.targetDisplayName) {
+                                  ·
+                                }
+                                @if (entry.targetDisplayName) {
+                                  Für: {{ entry.targetDisplayName }}
+                                }
+                              </p>
+                            }
+                          </td>
+                          <td z-table-cell class="whitespace-nowrap">
+                            <z-badge variant="outline">{{ sourceLabel(entry.source) }}</z-badge>
+                          </td>
+                          <td
+                            z-table-cell
+                            class="whitespace-nowrap text-right text-[12px] text-[var(--text-muted)] tabular-nums"
+                          >
+                            {{ formatDateTime(entry.createdAt) }}
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
                 </div>
-              }
-            </z-card>
+              </z-card>
+
+              <z-pagination
+                data-testid="activity-pagination"
+                [totalItems]="filteredActivity().length"
+                [pageSize]="activityPageSize"
+                [(page)]="activityPage"
+                itemLabel="Einträge"
+              />
+            </div>
           }
         </div>
       }
@@ -889,19 +1044,23 @@ export class AdminComponent implements OnInit {
   protected readonly refreshIcon = RefreshCw;
   protected readonly searchIcon = Search;
   protected readonly clearIcon = X;
+  protected readonly checkIcon = Check;
   protected readonly userCheckIcon = UserCheck;
   protected readonly plusIcon = Plus;
   protected readonly pencilIcon = Pencil;
   protected readonly trashIcon = Trash2;
   protected readonly keyIcon = KeyRound;
   protected readonly flameIcon = Flame;
-  protected readonly scrollIcon = ScrollText;
 
   protected readonly heatingBounds = HEATING_BOUNDS;
-  protected readonly drinkIconOptions = DRINK_ICON_OPTIONS;
+  protected readonly categoryColors = CATEGORY_COLORS;
   protected readonly assignableRoles = ASSIGNABLE_ROLES;
   protected readonly extraApprovalRoles = EXTRA_APPROVAL_ROLES;
   protected readonly activityFilters: readonly ActivityFilter[] = ['ALL', ...ACTIVITY_CATEGORIES];
+
+  protected readonly usersPageSize = USERS_PAGE_SIZE;
+  protected readonly drinksPageSize = DRINKS_PAGE_SIZE;
+  protected readonly activityPageSize = ACTIVITY_PAGE_SIZE;
 
   protected readonly tabs: ZTabItem[] = [
     { value: 'users', label: 'Nutzer' },
@@ -918,6 +1077,7 @@ export class AdminComponent implements OnInit {
   protected readonly users = signal<UserDto[]>([]);
   protected readonly busyUserId = signal<number | null>(null);
   protected readonly approvalExtraRoles = signal<Record<number, AppRole[]>>({});
+  protected readonly usersPage = signal(1);
 
   protected readonly pendingUsers = computed(() =>
     this.users().filter(
@@ -940,22 +1100,37 @@ export class AdminComponent implements OnInit {
         (u.email?.toLowerCase().includes(query) ?? false),
     );
   });
+  protected readonly paginatedMembers = computed(() => {
+    const list = this.filteredMembers();
+    const totalPages = Math.max(1, Math.ceil(list.length / USERS_PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, this.usersPage()), totalPages);
+    const start = (safePage - 1) * USERS_PAGE_SIZE;
+    return list.slice(start, start + USERS_PAGE_SIZE);
+  });
 
   // Catalog
   protected readonly categories = signal<CategoryDto[]>([]);
   protected readonly drinks = signal<DrinkDto[]>([]);
   protected readonly catalogBusy = signal(false);
+  protected readonly drinksPage = signal(1);
+
+  protected readonly paginatedDrinks = computed(() => {
+    const list = this.drinks();
+    const totalPages = Math.max(1, Math.ceil(list.length / DRINKS_PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, this.drinksPage()), totalPages);
+    const start = (safePage - 1) * DRINKS_PAGE_SIZE;
+    return list.slice(start, start + DRINKS_PAGE_SIZE);
+  });
 
   protected readonly editingCategoryId = signal<number | null>(null);
   protected readonly categoryName = signal('');
-  protected readonly categoryColor = signal('#007aff');
+  protected readonly categoryColor = signal('#007AFF');
   protected readonly categoryError = signal<string | null>(null);
 
   protected readonly editingDrinkId = signal<number | null>(null);
   protected readonly drinkName = signal('');
   protected readonly drinkPriceInput = signal('');
   protected readonly drinkCategoryId = signal<number | null>(null);
-  protected readonly drinkIcon = signal('');
   protected readonly drinkError = signal<string | null>(null);
 
   // Settings
@@ -982,6 +1157,7 @@ export class AdminComponent implements OnInit {
   // Audit
   protected readonly activity = signal<ActivityLogDto[]>([]);
   protected readonly activityFilter = signal<ActivityFilter>('ALL');
+  protected readonly activityPage = signal(1);
 
   protected readonly filteredActivity = computed(() => {
     const filter = this.activityFilter();
@@ -989,6 +1165,14 @@ export class AdminComponent implements OnInit {
       return this.activity();
     }
     return this.activity().filter((entry) => entry.category === filter);
+  });
+
+  protected readonly paginatedActivity = computed(() => {
+    const list = this.filteredActivity();
+    const totalPages = Math.max(1, Math.ceil(list.length / ACTIVITY_PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, this.activityPage()), totalPages);
+    const start = (safePage - 1) * ACTIVITY_PAGE_SIZE;
+    return list.slice(start, start + ACTIVITY_PAGE_SIZE);
   });
 
   protected readonly formatEur = formatEur;
@@ -1026,6 +1210,16 @@ export class AdminComponent implements OnInit {
   }
 
   // --- Users ---
+  protected onMemberSearchChange(value: string): void {
+    this.memberSearch.set(value);
+    this.usersPage.set(1);
+  }
+
+  protected clearMemberSearch(): void {
+    this.memberSearch.set('');
+    this.usersPage.set(1);
+  }
+
   protected roleLabel(role: AppRole): string {
     return ROLE_LABELS[role];
   }
@@ -1095,7 +1289,19 @@ export class AdminComponent implements OnInit {
 
   // --- Catalog ---
   protected safeHexColor(color: string): string {
-    return isValidHexColor(color) ? color : '#007aff';
+    return isValidHexColor(color) ? color : '#007AFF';
+  }
+
+  protected isCategoryColorSelected(swatch: string): boolean {
+    return this.categoryColor().trim().toUpperCase() === swatch.toUpperCase();
+  }
+
+  protected categoryColorById(categoryId: number | null): string {
+    if (categoryId === null) {
+      return '#8E8E93';
+    }
+    const found = this.categories().find((c) => c.id === categoryId);
+    return found ? this.safeHexColor(found.color) : '#8E8E93';
   }
 
   protected categoryNameById(categoryId: number | null): string {
@@ -1115,7 +1321,7 @@ export class AdminComponent implements OnInit {
   protected resetCategoryForm(): void {
     this.editingCategoryId.set(null);
     this.categoryName.set('');
-    this.categoryColor.set('#007aff');
+    this.categoryColor.set('#007AFF');
     this.categoryError.set(null);
   }
 
@@ -1169,29 +1375,6 @@ export class AdminComponent implements OnInit {
     }
   }
 
-  protected isDrinkIconSelected(optionValue: string): boolean {
-    const current = this.drinkIcon().trim().toLowerCase();
-    if (!current) {
-      return false;
-    }
-    if (current === optionValue) {
-      return true;
-    }
-    const aliases: Record<string, string> = {
-      beer: 'sports_bar',
-      cup_soda: 'local_drink',
-      glass_water: 'water_drop',
-      martini: 'local_bar',
-      wine: 'wine_bar',
-      flame: 'liquor',
-    };
-    return aliases[current] === optionValue;
-  }
-
-  protected selectDrinkIcon(optionValue: string): void {
-    this.drinkIcon.set(this.isDrinkIconSelected(optionValue) ? '' : optionValue);
-  }
-
   protected onDrinkCategoryChange(raw: string): void {
     if (!raw) {
       this.drinkCategoryId.set(null);
@@ -1206,7 +1389,6 @@ export class AdminComponent implements OnInit {
     this.drinkName.set(drink.name);
     this.drinkPriceInput.set(centsToInputString(drink.priceCents));
     this.drinkCategoryId.set(drink.categoryId);
-    this.drinkIcon.set(drink.icon ?? '');
     this.drinkError.set(null);
   }
 
@@ -1215,7 +1397,6 @@ export class AdminComponent implements OnInit {
     this.drinkName.set('');
     this.drinkPriceInput.set('');
     this.drinkCategoryId.set(null);
-    this.drinkIcon.set('');
     this.drinkError.set(null);
   }
 
@@ -1232,7 +1413,6 @@ export class AdminComponent implements OnInit {
       return;
     }
 
-    const icon = this.drinkIcon().trim() || null;
     const id = this.editingDrinkId();
     const existing = id !== null ? this.drinks().find((d) => d.id === id) : undefined;
 
@@ -1242,7 +1422,7 @@ export class AdminComponent implements OnInit {
         categoryId: this.drinkCategoryId(),
         name,
         priceCents,
-        icon,
+        icon: null,
         active: existing?.active ?? true,
         sortOrder: existing?.sortOrder ?? this.drinks().length,
       };
@@ -1275,7 +1455,7 @@ export class AdminComponent implements OnInit {
           categoryId: drink.categoryId,
           name: drink.name,
           priceCents: drink.priceCents,
-          icon: drink.icon,
+          icon: null,
           active,
           sortOrder: drink.sortOrder,
         }),
@@ -1438,6 +1618,7 @@ export class AdminComponent implements OnInit {
 
   protected async selectActivityFilter(filter: ActivityFilter): Promise<void> {
     this.activityFilter.set(filter);
+    this.activityPage.set(1);
     try {
       const entries = await firstValueFrom(
         this.billing.listActivity({

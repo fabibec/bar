@@ -5,7 +5,6 @@ import {
   CupSoda,
   ExternalLink,
   LucideAngularModule,
-  Receipt,
   RefreshCw,
   Wallet,
 } from 'lucide-angular';
@@ -27,13 +26,26 @@ import {
 import { LoggerService } from '../../core/logger.service';
 import { ToastService } from '../../core/toast.service';
 import {
+  ZAlertComponent,
   ZBadgeComponent,
   type ZBadgeVariants,
   ZButtonComponent,
   ZCardComponent,
+  ZCardContentDirective,
+  ZCardDescriptionDirective,
+  ZCardHeaderDirective,
+  ZCardTitleDirective,
   ZDialogComponent,
+  ZEmptyComponent,
+  ZPaginationComponent,
   ZSeparatorComponent,
   ZSkeletonComponent,
+  ZTableBodyDirective,
+  ZTableCellDirective,
+  ZTableDirective,
+  ZTableHeadDirective,
+  ZTableHeaderDirective,
+  ZTableRowDirective,
 } from '../../shared/components';
 
 @Component({
@@ -41,12 +53,25 @@ import {
   standalone: true,
   imports: [
     LucideAngularModule,
+    ZAlertComponent,
     ZBadgeComponent,
     ZButtonComponent,
     ZCardComponent,
+    ZCardContentDirective,
+    ZCardDescriptionDirective,
+    ZCardHeaderDirective,
+    ZCardTitleDirective,
     ZDialogComponent,
+    ZEmptyComponent,
+    ZPaginationComponent,
     ZSeparatorComponent,
     ZSkeletonComponent,
+    ZTableBodyDirective,
+    ZTableCellDirective,
+    ZTableDirective,
+    ZTableHeadDirective,
+    ZTableHeaderDirective,
+    ZTableRowDirective,
   ],
   template: `
     <section class="mx-auto max-w-2xl space-y-6">
@@ -71,180 +96,245 @@ import {
       </header>
 
       @if (errorMessage()) {
-        <z-card class="border-[var(--danger)]/30 bg-[var(--danger-soft)]">
-          <div class="flex items-center justify-between gap-3">
-            <p class="text-[14px] font-medium text-[var(--danger)]">{{ errorMessage() }}</p>
+        <z-alert variant="destructive" title="Kontodaten konnten nicht geladen werden">
+          <div class="mt-1 flex flex-wrap items-center justify-between gap-3">
+            <span>{{ errorMessage() }}</span>
             <button z-button variant="outline" size="sm" type="button" (click)="loadAll()">
               Erneut laden
             </button>
           </div>
-        </z-card>
+        </z-alert>
       }
 
-      <!-- Apple Wallet-style balance hero card -->
+      <!-- Calm flat monochrome ZardUI balance summary card -->
       @if (loading() && !balance()) {
         <z-skeleton class="h-44 w-full rounded-[var(--radius-card)]" />
       } @else {
-        <div
-          class="relative overflow-hidden rounded-[var(--radius-card)] border border-white/15 bg-gradient-to-br from-[#1c1c1e] via-[#2c2c2e] to-[#0a84ff] p-6 text-white shadow-[var(--shadow-float)]"
-        >
-          <div class="flex items-start justify-between gap-4">
+        <z-card [padded]="false" data-testid="account-balance-card">
+          <div z-card-header class="flex-row items-start justify-between gap-4 space-y-0 pb-4">
             <div>
-              <p class="text-[13px] font-medium uppercase tracking-wider text-white/75">
+              <p class="text-[12px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
                 Gesamt offen
               </p>
               <p
-                class="mt-1 text-[40px] font-bold leading-none tracking-tight tabular-nums"
+                class="mt-1.5 text-[40px] font-bold leading-none tracking-tight text-[var(--text)] tabular-nums"
                 data-testid="account-total-due"
               >
                 {{ formatEur(balance()?.totalDueCents ?? 0) }}
               </p>
             </div>
             <div
-              class="flex h-11 w-11 items-center justify-center rounded-2xl bg-white/15 backdrop-blur-md"
+              class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]"
             >
-              <lucide-icon [img]="walletIcon" [size]="22" />
+              <lucide-icon [img]="walletIcon" [size]="20" />
             </div>
           </div>
 
-          <div class="mt-6 grid grid-cols-2 gap-3 border-t border-white/15 pt-4">
-            <div>
-              <p class="text-[12px] text-white/70">Offene Strichliste</p>
-              <p class="mt-0.5 text-[18px] font-semibold tabular-nums">
-                {{ formatEur(balance()?.openEntriesCents ?? 0) }}
-              </p>
-              <p class="text-[12px] text-white/65 tabular-nums">
-                {{ balance()?.openEntriesCount ?? 0 }}
-                {{ (balance()?.openEntriesCount ?? 0) === 1 ? 'Eintrag' : 'Einträge' }}
-              </p>
-            </div>
-            <div>
-              <p class="text-[12px] text-white/70">Offene Rechnungen</p>
-              <p class="mt-0.5 text-[18px] font-semibold tabular-nums">
-                {{ formatEur(balance()?.openInvoicesCents ?? 0) }}
-              </p>
-              <p class="text-[12px] text-white/65 tabular-nums">
-                {{ balance()?.openInvoicesCount ?? 0 }}
-                {{ (balance()?.openInvoicesCount ?? 0) === 1 ? 'Rechnung' : 'Rechnungen' }}
-              </p>
+          <div z-card-content>
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div class="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/60 p-3.5">
+                <p class="text-[12px] font-medium text-[var(--text-muted)]">Offene Strichliste</p>
+                <p class="mt-1 text-[18px] font-semibold text-[var(--text)] tabular-nums">
+                  {{ formatEur(balance()?.openEntriesCents ?? 0) }}
+                </p>
+                <p class="mt-0.5 text-[12px] text-[var(--text-muted)] tabular-nums">
+                  {{ balance()?.openEntriesCount ?? 0 }}
+                  {{ (balance()?.openEntriesCount ?? 0) === 1 ? 'Eintrag' : 'Einträge' }}
+                </p>
+              </div>
+              <div class="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/60 p-3.5">
+                <p class="text-[12px] font-medium text-[var(--text-muted)]">Offene Rechnungen</p>
+                <p class="mt-1 text-[18px] font-semibold text-[var(--text)] tabular-nums">
+                  {{ formatEur(balance()?.openInvoicesCents ?? 0) }}
+                </p>
+                <p class="mt-0.5 text-[12px] text-[var(--text-muted)] tabular-nums">
+                  {{ balance()?.openInvoicesCount ?? 0 }}
+                  {{ (balance()?.openInvoicesCount ?? 0) === 1 ? 'Rechnung' : 'Rechnungen' }}
+                </p>
+              </div>
             </div>
           </div>
-        </div>
+        </z-card>
       }
 
       <!-- Meine Rechnungen -->
       <section class="space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="text-[18px] font-semibold tracking-tight text-[var(--text)]">
-            Meine Rechnungen
-          </h2>
-          <span class="text-[13px] text-[var(--text-muted)] tabular-nums">
-            {{ invoices().length }}
-          </span>
-        </div>
-
         @if (loading() && invoices().length === 0) {
           <div class="space-y-2.5">
             <z-skeleton class="h-[72px] w-full rounded-[var(--radius-card)]" />
             <z-skeleton class="h-[72px] w-full rounded-[var(--radius-card)]" />
           </div>
-        } @else if (invoices().length === 0) {
-          <z-card class="py-8 text-center">
-            <div
-              class="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--surface-muted)] text-[var(--text-muted)]"
-            >
-              <lucide-icon [img]="receiptIcon" [size]="22" />
-            </div>
-            <p class="text-[15px] font-medium text-[var(--text)]">Keine Rechnungen vorhanden</p>
-            <p class="mt-1 text-[13px] text-[var(--text-muted)]">
-              Sobald eine Abrechnung erstellt wird, erscheint sie hier.
-            </p>
-          </z-card>
         } @else {
-          <div class="space-y-2.5">
-            @for (inv of invoices(); track inv.id) {
-              <button
-                type="button"
-                [attr.data-testid]="'invoice-row-' + inv.id"
-                (click)="openInvoice(inv.id)"
-                class="hig-card flex w-full items-center justify-between gap-4 p-4 text-left transition-transform active:scale-[0.99] hover:border-[var(--accent)]/40 cursor-pointer"
-              >
-                <div class="min-w-0">
-                  <div class="flex items-center gap-2">
-                    <span class="text-[15px] font-semibold text-[var(--text)] tabular-nums">
-                      {{ inv.invoiceNumber }}
-                    </span>
-                    <z-badge [variant]="statusBadgeVariant(inv.status)">
-                      {{ statusLabel(inv.status) }}
-                    </z-badge>
-                  </div>
-                  <p class="mt-0.5 text-[13px] text-[var(--text-muted)]">
-                    Erstellt {{ formatShortDate(inv.createdAt) }}
-                    @if (inv.status === 'OPEN') {
-                      · Fällig {{ formatShortDate(inv.dueDate) }}
+          <z-card [padded]="false" class="overflow-hidden">
+            <div
+              z-card-header
+              class="flex-row items-center justify-between gap-3 space-y-0 border-b border-[var(--border)] pb-4"
+            >
+              <div class="space-y-1">
+                <h2 z-card-title>Meine Rechnungen</h2>
+                <p z-card-description>Klicken Sie eine Rechnung an für Details und Zahlung</p>
+              </div>
+              <z-badge variant="secondary" class="tabular-nums">{{ invoices().length }}</z-badge>
+            </div>
+
+            @if (invoices().length === 0) {
+              <div z-card-content class="pt-5">
+                <z-empty
+                  title="Keine Rechnungen vorhanden"
+                  description="Sobald eine Abrechnung erstellt wird, erscheint sie hier."
+                />
+              </div>
+            } @else {
+              <div class="overflow-x-auto">
+                <table z-table>
+                  <thead z-table-header>
+                    <tr z-table-row class="hover:bg-transparent">
+                      <th z-table-head>Rechnung</th>
+                      <th z-table-head>Status</th>
+                      <th z-table-head class="text-right">Betrag</th>
+                    </tr>
+                  </thead>
+                  <tbody z-table-body>
+                    @for (inv of paginatedInvoices(); track inv.id) {
+                      <tr
+                        z-table-row
+                        [attr.data-testid]="'invoice-row-' + inv.id"
+                        class="cursor-pointer"
+                        (click)="openInvoice(inv.id)"
+                      >
+                        <td z-table-cell>
+                          <button
+                            type="button"
+                            (click)="openInvoice(inv.id); $event.stopPropagation()"
+                            class="text-left text-[14px] font-semibold text-[var(--text)] tabular-nums hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text)]/40 rounded-sm cursor-pointer"
+                          >
+                            {{ inv.invoiceNumber }}
+                          </button>
+                          <p class="mt-0.5 text-[12px] text-[var(--text-muted)]">
+                            Erstellt {{ formatShortDate(inv.createdAt) }}
+                            @if (inv.status === 'OPEN') {
+                              · Fällig {{ formatShortDate(inv.dueDate) }}
+                            }
+                          </p>
+                        </td>
+                        <td z-table-cell>
+                          <z-badge [variant]="statusBadgeVariant(inv.status)">
+                            {{ statusLabel(inv.status) }}
+                          </z-badge>
+                        </td>
+                        <td z-table-cell class="text-right whitespace-nowrap">
+                          <p class="text-[15px] font-semibold text-[var(--text)] tabular-nums">
+                            {{
+                              inv.status === 'OPEN'
+                                ? formatEur(inv.remainingCents)
+                                : formatEur(inv.totalCents)
+                            }}
+                          </p>
+                          @if (inv.status === 'OPEN' && inv.paidCents > 0) {
+                            <p class="text-[12px] text-[var(--text-muted)] tabular-nums">
+                              von {{ formatEur(inv.totalCents) }}
+                            </p>
+                          }
+                        </td>
+                      </tr>
                     }
-                  </p>
-                </div>
-                <div class="shrink-0 text-right">
-                  <p class="text-[16px] font-semibold text-[var(--text)] tabular-nums">
-                    {{
-                      inv.status === 'OPEN'
-                        ? formatEur(inv.remainingCents)
-                        : formatEur(inv.totalCents)
-                    }}
-                  </p>
-                  @if (inv.status === 'OPEN' && inv.paidCents > 0) {
-                    <p class="text-[12px] text-[var(--text-muted)] tabular-nums">
-                      von {{ formatEur(inv.totalCents) }}
-                    </p>
-                  }
-                </div>
-              </button>
+                  </tbody>
+                </table>
+              </div>
             }
-          </div>
+          </z-card>
+
+          <z-pagination
+            data-testid="account-invoices-pagination"
+            [totalItems]="invoices().length"
+            [pageSize]="invoicesPageSize"
+            [(page)]="invoicesPage"
+            itemLabel="Rechnungen"
+          />
         }
       </section>
 
       <!-- Letzte Getränke (offene Strichliste) -->
       <section class="space-y-3">
-        <div class="flex items-center justify-between">
-          <h2 class="text-[18px] font-semibold tracking-tight text-[var(--text)]">
-            Letzte Getränke
-          </h2>
-          <span class="text-[13px] text-[var(--text-muted)]">Unabgerechnet</span>
-        </div>
-
         @if (loading() && entries().length === 0) {
           <z-skeleton class="h-32 w-full rounded-[var(--radius-card)]" />
-        } @else if (entries().length === 0) {
-          <z-card class="py-6 text-center">
-            <p class="text-[14px] text-[var(--text-muted)]">Keine offenen Getränke auf der Liste.</p>
-          </z-card>
         } @else {
-          <z-card [padded]="false" class="divide-y divide-[var(--border)] overflow-hidden">
-            @for (entry of entries(); track entry.id) {
-              <div class="flex items-center justify-between gap-3 px-4 py-3">
-                <div class="flex min-w-0 items-center gap-3">
-                  <div
-                    class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-muted)] text-[var(--text-muted)]"
-                  >
-                    <lucide-icon [img]="drinkIcon" [size]="17" />
-                  </div>
-                  <div class="min-w-0">
-                    <p class="truncate text-[15px] font-medium text-[var(--text)]">
-                      {{ entry.quantity }}× {{ entry.label }}
-                    </p>
-                    <p class="text-[12px] text-[var(--text-muted)]">
-                      {{ formatDateTime(entry.createdAt) }}
-                    </p>
-                  </div>
-                </div>
-                <span class="shrink-0 text-[15px] font-semibold text-[var(--text)] tabular-nums">
-                  {{ formatEur(entry.totalCents) }}
-                </span>
+          <z-card [padded]="false" class="overflow-hidden">
+            <div
+              z-card-header
+              class="flex-row items-center justify-between gap-3 space-y-0 border-b border-[var(--border)] pb-4"
+            >
+              <div class="space-y-1">
+                <h2 z-card-title>Offene Strichliste</h2>
+                <p z-card-description>Unabgerechnete Buchungen seit dem letzten Lauf</p>
+              </div>
+              <z-badge variant="secondary" class="tabular-nums">{{ entries().length }}</z-badge>
+            </div>
+
+            @if (entries().length === 0) {
+              <div z-card-content class="pt-5">
+                <z-empty
+                  title="Keine offenen Getränke"
+                  description="Aktuell stehen keine unabgerechneten Getränke auf der Liste."
+                />
+              </div>
+            } @else {
+              <div class="overflow-x-auto">
+                <table z-table>
+                  <thead z-table-header>
+                    <tr z-table-row class="hover:bg-transparent">
+                      <th z-table-head>Getränk</th>
+                      <th z-table-head class="hidden sm:table-cell">Datum</th>
+                      <th z-table-head class="text-right">Betrag</th>
+                    </tr>
+                  </thead>
+                  <tbody z-table-body>
+                    @for (entry of paginatedEntries(); track entry.id) {
+                      <tr z-table-row>
+                        <td z-table-cell>
+                          <div class="flex min-w-0 items-center gap-3">
+                            <div
+                              class="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]"
+                            >
+                              <lucide-icon [img]="drinkIcon" [size]="15" />
+                            </div>
+                            <div class="min-w-0">
+                              <p class="truncate text-[14px] font-medium text-[var(--text)]">
+                                {{ entry.quantity }}× {{ entry.label }}
+                              </p>
+                              <p class="sm:hidden text-[12px] text-[var(--text-muted)]">
+                                {{ formatDateTime(entry.createdAt) }}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+                        <td
+                          z-table-cell
+                          class="hidden sm:table-cell text-[13px] text-[var(--text-muted)] whitespace-nowrap"
+                        >
+                          {{ formatDateTime(entry.createdAt) }}
+                        </td>
+                        <td
+                          z-table-cell
+                          class="text-right text-[14px] font-semibold text-[var(--text)] tabular-nums whitespace-nowrap"
+                        >
+                          {{ formatEur(entry.totalCents) }}
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
               </div>
             }
           </z-card>
+
+          <z-pagination
+            data-testid="account-entries-pagination"
+            [totalItems]="entries().length"
+            [pageSize]="entriesPageSize"
+            [(page)]="entriesPage"
+            itemLabel="Einträge"
+          />
         }
       </section>
     </section>
@@ -253,7 +343,7 @@ import {
     <z-dialog
       [(open)]="detailOpen"
       [title]="selectedInvoice()?.invoiceNumber ?? 'Rechnungsdetails'"
-      class="max-h-[88vh] overflow-y-auto sm:max-w-lg"
+      class="sm:max-w-lg"
     >
       @if (detailLoading()) {
         <div class="space-y-3 py-2">
@@ -285,7 +375,7 @@ import {
             @if (inv.lineItems.length === 0) {
               <p class="text-[14px] text-[var(--text-muted)]">Keine Positionen.</p>
             } @else {
-              <div class="divide-y divide-[var(--border)] rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
+              <div class="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)] bg-[var(--surface)]">
                 @for (item of inv.lineItems; track item.label + '-' + item.unitPriceCents) {
                   <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[14px]">
                     <div class="min-w-0">
@@ -306,7 +396,7 @@ import {
           </div>
 
           <!-- Totals -->
-          <div class="space-y-1.5 rounded-2xl bg-[var(--surface-muted)] p-3.5 text-[14px]">
+          <div class="space-y-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/60 p-3.5 text-[14px]">
             <div class="flex justify-between">
               <span class="text-[var(--text-muted)]">Gesamtbetrag</span>
               <span class="font-medium text-[var(--text)] tabular-nums">
@@ -334,7 +424,7 @@ import {
               <h3 class="text-[13px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                 Zahlungen
               </h3>
-              <div class="divide-y divide-[var(--border)] rounded-2xl border border-[var(--border)]">
+              <div class="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)]">
                 @for (p of inv.payments; track p.id) {
                   <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 text-[14px]">
                     <div>
@@ -374,7 +464,7 @@ import {
               }
 
               @if (inv.iban) {
-                <div class="rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] p-3.5">
+                <div class="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/60 p-3.5">
                   <div class="flex items-center justify-between gap-3">
                     <div class="min-w-0">
                       <p class="text-[12px] font-medium text-[var(--text-muted)]">Überweisung</p>
@@ -413,12 +503,17 @@ export class AccountComponent implements OnInit {
   private readonly logger = inject(LoggerService);
 
   protected readonly walletIcon = Wallet;
-  protected readonly receiptIcon = Receipt;
   protected readonly drinkIcon = CupSoda;
   protected readonly refreshIcon = RefreshCw;
   protected readonly copyIcon = Copy;
   protected readonly checkIcon = Check;
   protected readonly externalLinkIcon = ExternalLink;
+
+  protected readonly invoicesPageSize = 6;
+  protected readonly entriesPageSize = 8;
+
+  protected readonly invoicesPage = signal(1);
+  protected readonly entriesPage = signal(1);
 
   protected readonly balance = signal<BalanceDto | null>(null);
   protected readonly invoices = signal<InvoiceSummaryDto[]>([]);
@@ -430,6 +525,14 @@ export class AccountComponent implements OnInit {
   protected readonly detailLoading = signal(false);
   protected readonly selectedInvoice = signal<InvoiceDetailDto | null>(null);
   protected readonly ibanCopied = signal(false);
+
+  protected readonly paginatedInvoices = computed(() =>
+    slicePage(this.invoices(), this.invoicesPage(), this.invoicesPageSize),
+  );
+
+  protected readonly paginatedEntries = computed(() =>
+    slicePage(this.entries(), this.entriesPage(), this.entriesPageSize),
+  );
 
   protected readonly safePaypalUrl = computed<string | null>(() => {
     const url = this.selectedInvoice()?.paypalUrl;
@@ -528,4 +631,11 @@ export class AccountComponent implements OnInit {
         return 'secondary';
     }
   }
+}
+
+function slicePage<T>(items: readonly T[], page: number, pageSize: number): T[] {
+  const totalPages = Math.max(1, Math.ceil(items.length / pageSize));
+  const clampedPage = Math.min(Math.max(1, Math.floor(page)), totalPages);
+  const start = (clampedPage - 1) * pageSize;
+  return items.slice(start, start + pageSize);
 }

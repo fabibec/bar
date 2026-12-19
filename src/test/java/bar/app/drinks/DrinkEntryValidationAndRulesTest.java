@@ -160,6 +160,16 @@ class DrinkEntryValidationAndRulesTest {
         () ->
             DrinkEntryValidation.validateCreateRequest(
                 new CreateDrinkEntryRequest(1L, null, 1, "APP", null, "Custom", 100_001), member));
+
+    // Negative custom entry rejected
+    AppException negativeCustom =
+        assertThrows(
+            AppException.class,
+            () ->
+                DrinkEntryValidation.validateCreateRequest(
+                    new CreateDrinkEntryRequest(1L, null, -1, "APP", null, "Chips", 250), member));
+    assertEquals(Response.Status.BAD_REQUEST, negativeCustom.status());
+    assertEquals("negative_custom_entry_not_allowed", negativeCustom.code());
   }
 
   @Test

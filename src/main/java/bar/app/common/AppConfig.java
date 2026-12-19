@@ -35,6 +35,21 @@ public interface AppConfig {
     String zitadelScope();
 
     Optional<String> bootstrapAdminEmail();
+
+    Optional<String> zitadelServiceToken();
+
+    Optional<String> zitadelOrgId();
+
+    Optional<String> zitadelGoogleIdpId();
+
+    Optional<String> zitadelAppleIdpId();
+
+    Optional<String> publicUrl();
+
+    @WithDefault("604800")
+    @Min(300)
+    @Max(2592000)
+    int sessionLifetimeSeconds();
   }
 
   interface Shelly {

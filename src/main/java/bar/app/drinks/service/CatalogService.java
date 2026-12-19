@@ -19,6 +19,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import jakarta.transaction.Transactional;
 import java.sql.SQLException;
+import java.util.ArrayList;
 import java.util.List;
 import org.jboss.logging.Logger;
 
@@ -27,6 +28,7 @@ public class CatalogService {
 
   private static final Logger LOG = Logger.getLogger(CatalogService.class);
   private static final String PG_UNIQUE_VIOLATION = "23505";
+  private static final int POPULAR_DRINKS_LIMIT = 8;
 
   private final EntityManager em;
 
@@ -58,7 +60,36 @@ public class CatalogService {
             .map(CatalogService::toDrinkDTO)
             .toList();
 
-    return new CatalogResponse(categories, drinks);
+    List<Long> popularDrinkIds = fetchPopularDrinkIds();
+
+    return new CatalogResponse(categories, drinks, popularDrinkIds);
+  }
+
+  private List<Long> fetchPopularDrinkIds() {
+    @SuppressWarnings("unchecked")
+    List<Object> rows =
+        em.createNativeQuery(
+                "SELECT e.drink_id "
+                    + "FROM drink_entry e "
+                    + "JOIN drink d ON d.id = e.drink_id "
+                    + "WHERE e.drink_id IS NOT NULL "
+                    + "AND e.deleted_at IS NULL "
+                    + "AND d.active = true "
+                    + "GROUP BY e.drink_id "
+                    + "HAVING SUM(e.quantity) > 0 "
+                    + "ORDER BY SUM(e.quantity) DESC, MAX(e.created_at) DESC, e.drink_id ASC "
+                    + "LIMIT :limit")
+            .setParameter("limit", POPULAR_DRINKS_LIMIT)
+            .getResultList();
+
+    if (rows.isEmpty()) {
+      return List.of();
+    }
+    List<Long> result = new ArrayList<>(rows.size());
+    for (Object row : rows) {
+      result.add(((Number) row).longValue());
+    }
+    return List.copyOf(result);
   }
 
   @Transactional

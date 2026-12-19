@@ -15,9 +15,11 @@ public record MemberStandDTO(
     int totalDueCents,
     List<GroupedDrink> groupedOpenDrinks,
     List<RecentOpenEntry> recentOpenEntries,
-    List<OpenInvoiceSummary> openInvoices) {
+    List<OpenInvoiceSummary> openInvoices,
+    List<Long> favoriteDrinkIds) {
 
-  public record GroupedDrink(String label, int quantity, int unitPriceCents, int totalCents) {}
+  public record GroupedDrink(
+      Long drinkId, String label, int quantity, int unitPriceCents, int totalCents) {}
 
   public record RecentOpenEntry(
       Long id, String label, int quantity, int totalCents, Instant createdAt, String source) {}

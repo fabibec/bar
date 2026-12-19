@@ -17,7 +17,8 @@ public final class CatalogDTOs {
       boolean active,
       int sortOrder) {}
 
-  public record CatalogResponse(List<CategoryDTO> categories, List<DrinkDTO> drinks) {}
+  public record CatalogResponse(
+      List<CategoryDTO> categories, List<DrinkDTO> drinks, List<Long> popularDrinkIds) {}
 
   public record DeleteDrinkResponse(boolean deleted, boolean deactivated, DrinkDTO drink) {}
 }

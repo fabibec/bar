@@ -1,13 +1,17 @@
-import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { computed, Injectable, inject, signal } from '@angular/core';
-import { type User, UserManager, WebStorageStateStore } from 'oidc-client-ts';
+import { HttpClient, HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { computed, Injectable, InjectionToken, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import {
   type AppConfigDto,
   type AppRole,
   type AuthMode,
   type DevUserDto,
+  type IdpProvider,
+  isApiErrorDto,
   isAppConfigDto,
+  isIdpStartResponse,
+  isUserDto,
+  type RegisterAccountRequest,
   type UserDto,
 } from './api.models';
 import { LoggerService } from './logger.service';
@@ -15,22 +19,111 @@ import { LoggerService } from './logger.service';
 export const DEV_USER_SESSION_KEY = 'bar_dev_user_id';
 export const DEV_USER_HEADER = 'X-Dev-User-Id';
 
+export const EXTERNAL_NAVIGATOR = new InjectionToken<(url: string) => void>('EXTERNAL_NAVIGATOR', {
+  providedIn: 'root',
+  factory: () => (url: string) => window.location.assign(url),
+});
+
+function isLocalhostOrigin(origin: string): boolean {
+  try {
+    const parsed = new URL(origin);
+    return parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+  } catch {
+    return false;
+  }
+}
+
+export function parseSafeRedirectUrl(
+  rawUrl: string,
+  currentOrigin = window.location.origin,
+): URL | null {
+  if (!rawUrl) {
+    return null;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return null;
+  }
+  if (parsed.username || parsed.password) {
+    return null;
+  }
+  if (parsed.protocol === 'https:') {
+    return parsed;
+  }
+  if (
+    parsed.protocol === 'http:' &&
+    isLocalhostOrigin(currentOrigin) &&
+    (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1')
+  ) {
+    return parsed;
+  }
+  return null;
+}
+
+function extractBackendErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof HttpErrorResponse) {
+    if (isApiErrorDto(err.error) && err.error.message.trim().length > 0) {
+      return err.error.message.trim();
+    }
+    if (
+      typeof err.error === 'object' &&
+      err.error !== null &&
+      'message' in err.error &&
+      typeof (err.error as Record<string, unknown>)['message'] === 'string'
+    ) {
+      const msg = ((err.error as Record<string, unknown>)['message'] as string).trim();
+      if (msg.length > 0) {
+        return msg;
+      }
+    }
+  }
+  return fallback;
+}
+
+function loginFallbackForStatus(status: number | undefined): string {
+  switch (status) {
+    case 400:
+    case 401:
+      return 'E-Mail, Benutzername oder Passwort ist ungültig.';
+    case 429:
+      return 'Zu viele Anmeldeversuche. Bitte warte kurz und versuche es erneut.';
+    case 503:
+      return 'Der Anmeldedienst ist aktuell nicht erreichbar. Bitte später erneut versuchen.';
+    default:
+      return 'Anmeldung fehlgeschlagen. Bitte erneut versuchen.';
+  }
+}
+
+function registerFallbackForStatus(status: number | undefined): string {
+  switch (status) {
+    case 400:
+      return 'Bitte überprüfe deine Eingaben.';
+    case 409:
+      return 'Ein Konto mit dieser E-Mail-Adresse existiert bereits.';
+    case 429:
+      return 'Zu viele Registrierungsversuche. Bitte warte kurz und versuche es erneut.';
+    case 503:
+      return 'Die Registrierung ist aktuell nicht verfügbar. Bitte später erneut versuchen.';
+    default:
+      return 'Registrierung fehlgeschlagen. Bitte erneut versuchen.';
+  }
+}
+
 @Injectable({
   providedIn: 'root',
 })
 export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly logger = inject(LoggerService);
-
-  private userManager: UserManager | null = null;
-  private oidcUser: User | null = null;
+  private readonly navigateExternal = inject(EXTERNAL_NAVIGATOR);
 
   private readonly _initialized = signal(false);
   private readonly _config = signal<AppConfigDto | null>(null);
   private readonly _currentUser = signal<UserDto | null>(null);
   private readonly _devUsers = signal<DevUserDto[]>([]);
   private readonly _devUserId = signal<number | null>(this.readStoredDevUserId());
-  private readonly _accessToken = signal<string | null>(null);
   private readonly _authError = signal<string | null>(null);
 
   readonly initialized = this._initialized.asReadonly();
@@ -38,7 +131,6 @@ export class AuthService {
   readonly currentUser = this._currentUser.asReadonly();
   readonly devUsers = this._devUsers.asReadonly();
   readonly devUserId = this._devUserId.asReadonly();
-  readonly accessToken = this._accessToken.asReadonly();
   readonly authError = this._authError.asReadonly();
 
   readonly authMode = computed<AuthMode | null>(() => this._config()?.authMode ?? null);
@@ -46,6 +138,16 @@ export class AuthService {
   readonly isDevMode = computed<boolean>(() => this._config()?.authMode === 'dev');
   readonly isAuthenticated = computed<boolean>(() => this._currentUser() !== null);
   readonly roles = computed<readonly AppRole[]>(() => this._currentUser()?.roles ?? []);
+  readonly passwordLoginEnabled = computed<boolean>(
+    () => this._config()?.passwordLoginEnabled ?? false,
+  );
+  readonly registrationEnabled = computed<boolean>(
+    () => this._config()?.registrationEnabled ?? false,
+  );
+  readonly googleLoginEnabled = computed<boolean>(
+    () => this._config()?.googleLoginEnabled ?? false,
+  );
+  readonly appleLoginEnabled = computed<boolean>(() => this._config()?.appleLoginEnabled ?? false);
 
   async initialize(): Promise<void> {
     if (this._initialized()) {
@@ -54,14 +156,16 @@ export class AuthService {
     this._authError.set(null);
 
     try {
-      const rawConfig = await firstValueFrom(this.http.get<unknown>('/api/config'));
+      const rawConfig = await firstValueFrom(
+        this.http.get<unknown>('/api/config', { withCredentials: true }),
+      );
       if (!isAppConfigDto(rawConfig)) {
         throw new Error('Ungültige Serverkonfiguration erhalten.');
       }
       this._config.set(rawConfig);
 
       if (rawConfig.authMode === 'zitadel') {
-        await this.initializeZitadel(rawConfig);
+        await this.initializeZitadel();
       } else {
         await this.initializeDev();
       }
@@ -74,60 +178,15 @@ export class AuthService {
     }
   }
 
-  private async initializeZitadel(config: AppConfigDto): Promise<void> {
-    const origin = window.location.origin;
-    this.userManager = new UserManager({
-      authority: config.zitadelIssuer,
-      client_id: config.zitadelClientId,
-      redirect_uri: `${origin}/auth/callback`,
-      post_logout_redirect_uri: `${origin}/login`,
-      response_type: 'code',
-      scope: config.zitadelScope || 'openid profile email',
-      automaticSilentRenew: true,
-      userStore: new WebStorageStateStore({ store: window.sessionStorage }),
-    });
-
-    this.userManager.events.addUserLoaded((user) => {
-      this.oidcUser = user;
-      this._accessToken.set(user.access_token);
-    });
-
-    this.userManager.events.addUserUnloaded(() => {
-      this.oidcUser = null;
-      this._accessToken.set(null);
-      this._currentUser.set(null);
-    });
-
-    const isCallbackRoute = window.location.pathname.startsWith('/auth/callback');
-    if (isCallbackRoute) {
-      return;
-    }
-
-    const existing = await this.userManager.getUser();
-    if (existing && !existing.expired) {
-      this.oidcUser = existing;
-      this._accessToken.set(existing.access_token);
-      await this.refreshProfile();
-    } else if (existing?.expired) {
-      try {
-        const renewed = await this.userManager.signinSilent();
-        if (renewed) {
-          this.oidcUser = renewed;
-          this._accessToken.set(renewed.access_token);
-          await this.refreshProfile();
-        }
-      } catch (err) {
-        this.logger.warn('auth', 'silent_renew_failed', { err });
-        await this.userManager.removeUser();
-        this._accessToken.set(null);
-        this._currentUser.set(null);
-      }
-    }
+  private async initializeZitadel(): Promise<void> {
+    await this.refreshProfile();
   }
 
   private async initializeDev(): Promise<void> {
     try {
-      const users = await firstValueFrom(this.http.get<DevUserDto[]>('/api/dev/users'));
+      const users = await firstValueFrom(
+        this.http.get<DevUserDto[]>('/api/dev/users', { withCredentials: true }),
+      );
       this._devUsers.set(Array.isArray(users) ? users : []);
     } catch (err) {
       this.logger.warn('auth', 'dev_users_fetch_failed', { err });
@@ -143,37 +202,107 @@ export class AuthService {
     }
   }
 
-  async login(): Promise<void> {
-    if (this.authMode() !== 'zitadel') {
-      return;
-    }
-    if (!this.userManager) {
-      this._authError.set('Anmeldedienst ist nicht initialisiert.');
-      return;
-    }
-    await this.userManager.signinRedirect();
-  }
-
-  async handleCallback(): Promise<boolean> {
-    if (!this.userManager) {
-      await this.initialize();
-    }
-    if (!this.userManager) {
-      this._authError.set('OIDC-Callback konnte nicht verarbeitet werden.');
+  async loginWithPassword(identifier: string, password: string): Promise<boolean> {
+    const trimmedIdentifier = identifier.trim();
+    if (!trimmedIdentifier || password.length === 0) {
+      this._authError.set('Bitte gib E-Mail/Benutzername und Passwort ein.');
       return false;
     }
+
+    this._authError.set(null);
     try {
-      const user = await this.userManager.signinRedirectCallback();
-      this.oidcUser = user;
-      this._accessToken.set(user.access_token);
-      const ok = await this.refreshProfile();
-      if (!ok) {
-        this._authError.set('Benutzerprofil konnte nicht geladen werden.');
+      const rawUser = await firstValueFrom(
+        this.http.post<unknown>(
+          '/api/auth/login',
+          { identifier: trimmedIdentifier, password },
+          { withCredentials: true },
+        ),
+      );
+      if (!isUserDto(rawUser)) {
+        this._authError.set('Ungültige Antwort vom Anmeldedienst erhalten.');
+        this.logger.warn('auth', 'password_login_invalid_payload');
+        return false;
       }
-      return ok;
+      this._currentUser.set(rawUser);
+      this._authError.set(null);
+      return true;
     } catch (err) {
-      this.logger.error('auth', 'oidc_callback_failed', { err });
-      this._authError.set('Anmeldung fehlgeschlagen. Bitte erneut versuchen.');
+      const status = err instanceof HttpErrorResponse ? err.status : undefined;
+      this.logger.warn('auth', 'password_login_failed', { status });
+      this._authError.set(extractBackendErrorMessage(err, loginFallbackForStatus(status)));
+      return false;
+    }
+  }
+
+  async register(input: RegisterAccountRequest): Promise<boolean> {
+    const firstName = input.firstName.trim();
+    const lastName = input.lastName.trim();
+    const email = input.email.trim();
+    const password = input.password;
+
+    if (!firstName || !lastName || !email || password.length < 8) {
+      this._authError.set('Bitte fülle alle Pflichtfelder korrekt aus.');
+      return false;
+    }
+
+    this._authError.set(null);
+    try {
+      const rawUser = await firstValueFrom(
+        this.http.post<unknown>(
+          '/api/auth/register',
+          { givenName: firstName, familyName: lastName, email, password },
+          { withCredentials: true },
+        ),
+      );
+      if (!isUserDto(rawUser)) {
+        this._authError.set('Ungültige Antwort vom Anmeldedienst erhalten.');
+        this.logger.warn('auth', 'register_invalid_payload');
+        return false;
+      }
+      this._currentUser.set(rawUser);
+      this._authError.set(null);
+      return true;
+    } catch (err) {
+      const status = err instanceof HttpErrorResponse ? err.status : undefined;
+      this.logger.warn('auth', 'register_failed', { status });
+      this._authError.set(extractBackendErrorMessage(err, registerFallbackForStatus(status)));
+      return false;
+    }
+  }
+
+  async startIdpLogin(provider: IdpProvider): Promise<boolean> {
+    if (provider !== 'google' && provider !== 'apple') {
+      this._authError.set('Unbekannter Anmeldeanbieter.');
+      return false;
+    }
+
+    this._authError.set(null);
+    try {
+      const raw = await firstValueFrom(
+        this.http.post<unknown>('/api/auth/idp/start', { provider }, { withCredentials: true }),
+      );
+      if (!isIdpStartResponse(raw)) {
+        this._authError.set('Anmeldung über den Anbieter konnte nicht gestartet werden.');
+        this.logger.warn('auth', 'idp_start_invalid_payload', { provider });
+        return false;
+      }
+      const parsed = parseSafeRedirectUrl(raw.authUrl);
+      if (!parsed) {
+        this._authError.set('Ungültige Weiterleitungs-URL vom Anmeldedienst erhalten.');
+        this.logger.warn('auth', 'idp_start_unsafe_redirect_url', { provider });
+        return false;
+      }
+      this.navigateExternal(parsed.toString());
+      return true;
+    } catch (err) {
+      const status = err instanceof HttpErrorResponse ? err.status : undefined;
+      this.logger.warn('auth', 'idp_start_failed', { provider, status });
+      this._authError.set(
+        extractBackendErrorMessage(
+          err,
+          'Anmeldung über den Anbieter konnte nicht gestartet werden.',
+        ),
+      );
       return false;
     }
   }
@@ -197,45 +326,51 @@ export class AuthService {
   async refreshProfile(): Promise<boolean> {
     try {
       let headers = new HttpHeaders();
-      if (this.authMode() === 'zitadel') {
-        const token = this.getAccessToken();
-        if (!token) {
-          this._currentUser.set(null);
-          return false;
-        }
-        headers = headers.set('Authorization', `Bearer ${token}`);
-      } else if (this.authMode() === 'dev') {
+      const mode = this.authMode();
+      if (mode === 'dev') {
         const id = this._devUserId();
         if (id === null) {
           this._currentUser.set(null);
           return false;
         }
         headers = headers.set(DEV_USER_HEADER, String(id));
-      } else {
+      } else if (mode !== 'zitadel') {
         return false;
       }
 
-      const profile = await firstValueFrom(this.http.get<UserDto>('/api/me', { headers }));
-      this._currentUser.set(profile);
+      const rawProfile = await firstValueFrom(
+        this.http.get<unknown>('/api/me', { headers, withCredentials: true }),
+      );
+      if (!isUserDto(rawProfile)) {
+        this.logger.warn('auth', 'profile_invalid_payload');
+        this._currentUser.set(null);
+        return false;
+      }
+      this._currentUser.set(rawProfile);
       this._authError.set(null);
       return true;
     } catch (err) {
-      this.logger.warn('auth', 'profile_refresh_failed', { err });
       this._currentUser.set(null);
+      if (err instanceof HttpErrorResponse && err.status === 401) {
+        this.logger.debug('auth', 'profile_unauthenticated');
+        return false;
+      }
+      this.logger.warn('auth', 'profile_refresh_failed', { err });
       return false;
     }
   }
 
   async logout(): Promise<void> {
     this._currentUser.set(null);
-    this._accessToken.set(null);
+    this._authError.set(null);
 
-    if (this.authMode() === 'zitadel' && this.userManager) {
+    if (this.authMode() === 'zitadel') {
       try {
-        await this.userManager.signoutRedirect();
+        await firstValueFrom(
+          this.http.post<void>('/api/auth/logout', {}, { withCredentials: true }),
+        );
       } catch (err) {
-        this.logger.warn('auth', 'signout_redirect_failed', { err });
-        await this.userManager.removeUser();
+        this.logger.warn('auth', 'logout_request_failed', { err });
       }
       return;
     }
@@ -243,8 +378,8 @@ export class AuthService {
     this.clearDevUserSelection();
   }
 
-  getAccessToken(): string | null {
-    return this.oidcUser?.access_token ?? this._accessToken();
+  clearAuthError(): void {
+    this._authError.set(null);
   }
 
   hasRole(role: AppRole): boolean {
@@ -300,6 +435,8 @@ export class AuthService {
     user?: UserDto | null;
     token?: string | null;
     devUserId?: number | null;
+    devUsers?: DevUserDto[];
+    authError?: string | null;
   }): void {
     if (state.config !== undefined) {
       this._config.set(state.config);
@@ -307,11 +444,14 @@ export class AuthService {
     if (state.user !== undefined) {
       this._currentUser.set(state.user);
     }
-    if (state.token !== undefined) {
-      this._accessToken.set(state.token);
-    }
     if (state.devUserId !== undefined) {
       this._devUserId.set(state.devUserId);
+    }
+    if (state.devUsers !== undefined) {
+      this._devUsers.set(state.devUsers);
+    }
+    if (state.authError !== undefined) {
+      this._authError.set(state.authError);
     }
     this._initialized.set(true);
   }

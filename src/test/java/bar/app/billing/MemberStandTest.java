@@ -1,10 +1,12 @@
 package bar.app.billing;
 
 import static io.restassured.RestAssured.given;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import io.quarkus.test.junit.QuarkusTest;
@@ -14,6 +16,8 @@ import jakarta.transaction.Transactional;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +38,12 @@ class MemberStandTest {
   private Long pendingId;
   private Long inactiveMemberId;
   private Long cleanMemberId;
+  private Long ginTonicDrinkId;
+  private Long hellesDrinkId;
+  private Long colaDrinkId;
+  private Long deletedDrinkId;
+  private Long inactiveDrinkId;
+  private Long billedWineDrinkId;
 
   @BeforeEach
   @Transactional
@@ -44,6 +54,7 @@ class MemberStandTest {
     em.createNativeQuery("DELETE FROM drink_entry").executeUpdate();
     em.createNativeQuery("DELETE FROM invoice").executeUpdate();
     em.createNativeQuery("DELETE FROM activity_log").executeUpdate();
+    em.createNativeQuery("DELETE FROM drink WHERE name LIKE 'StandTest-%'").executeUpdate();
 
     kioskId =
         insertUser(
@@ -96,35 +107,68 @@ class MemberStandTest {
             true,
             "member");
 
+    ginTonicDrinkId = insertDrink("StandTest-GinTonic-" + suffix, 500, true);
+    hellesDrinkId = insertDrink("StandTest-Helles-" + suffix, 250, true);
+    colaDrinkId = insertDrink("StandTest-Cola-" + suffix, 200, true);
+    deletedDrinkId = insertDrink("StandTest-Deleted-" + suffix, 300, true);
+    inactiveDrinkId = insertDrink("StandTest-Inactive-" + suffix, 400, false);
+    billedWineDrinkId = insertDrink("StandTest-Wine-" + suffix, 600, true);
+
     Instant base = Instant.now().minus(2, ChronoUnit.HOURS);
 
     // Grouped drinks for Alice:
-    // - "Gin Tonic" @ 500: qty 2 => 1000
-    // - "Helles" @ 250: qty 1 + qty 2 => qty 3, 750
-    // - "Cola" @ 200: qty 2 + qty -2 => net qty 0 (must be excluded from groupedOpenDrinks)
-    insertEntry(aliceId, kioskId, "Gin Tonic", 2, 500, "KIOSK", base.plusSeconds(10), null, null);
-    insertEntry(aliceId, aliceId, "Helles", 1, 250, "APP", base.plusSeconds(20), null, null);
-    insertEntry(aliceId, kioskId, "Helles", 2, 250, "KIOSK", base.plusSeconds(30), null, null);
-    insertEntry(aliceId, aliceId, "Cola", 2, 200, "APP", base.plusSeconds(40), null, null);
-    insertEntry(aliceId, aliceId, "Cola", -2, 200, "APP", base.plusSeconds(50), null, null);
+    // - "Gin Tonic" @ 500 (catalog drink): qty 2 => 1000
+    // - "Helles" @ 250 (catalog drink): qty 1 + qty 2 => qty 3, 750
+    // - "Cola" @ 200 (catalog drink): qty 2 + qty -2 => net qty 0 (excluded from grouped &
+    // favorites)
+    insertEntry(
+        aliceId,
+        kioskId,
+        ginTonicDrinkId,
+        "Gin Tonic",
+        2,
+        500,
+        "KIOSK",
+        base.plusSeconds(10),
+        null,
+        null);
+    insertEntry(
+        aliceId, aliceId, hellesDrinkId, "Helles", 1, 250, "APP", base.plusSeconds(20), null, null);
+    insertEntry(
+        aliceId,
+        kioskId,
+        hellesDrinkId,
+        "Helles",
+        2,
+        250,
+        "KIOSK",
+        base.plusSeconds(30),
+        null,
+        null);
+    insertEntry(
+        aliceId, aliceId, colaDrinkId, "Cola", 2, 200, "APP", base.plusSeconds(40), null, null);
+    insertEntry(
+        aliceId, aliceId, colaDrinkId, "Cola", -2, 200, "APP", base.plusSeconds(50), null, null);
 
-    // Soft-deleted entry (must be excluded completely)
+    // Soft-deleted entry (must be excluded completely, including from favoriteDrinkIds)
     insertEntry(
         aliceId,
         aliceId,
+        deletedDrinkId,
         "Deleted Shot",
-        1,
+        5,
         300,
         "APP",
         base.plusSeconds(60),
         null,
         base.plusSeconds(65));
 
-    // Add 13 more single entries so total unbilled active entries > 15 (verify LIMIT 15)
+    // Add 13 more custom entries (drink_id = NULL) so total unbilled active entries > 15 (LIMIT 15)
     for (int i = 1; i <= 13; i++) {
       insertEntry(
           aliceId,
           kioskId,
+          null,
           "Wasser #" + String.format("%02d", i),
           1,
           100,
@@ -143,9 +187,42 @@ class MemberStandTest {
     insertPayment(paidInvId, 600);
     insertInvoice("BAR-VOID-" + suffix, aliceId, "VOID", 500, LocalDate.of(2026, 12, 5));
 
-    // Billed entry on PAID invoice (must be excluded completely)
+    // Billed entry on PAID invoice: excluded from open totals, still counted for favoriteDrinkIds
     insertEntry(
-        aliceId, aliceId, "Billed Wine", 1, 600, "APP", base.plusSeconds(200), paidInvId, null);
+        aliceId,
+        aliceId,
+        billedWineDrinkId,
+        "Billed Wine",
+        1,
+        600,
+        "APP",
+        base.plusSeconds(200),
+        paidInvId,
+        null);
+    // Billed entry for inactive drink: must be excluded from favoriteDrinkIds
+    insertEntry(
+        aliceId,
+        aliceId,
+        inactiveDrinkId,
+        "Old Inactive",
+        10,
+        400,
+        "APP",
+        base.plusSeconds(210),
+        paidInvId,
+        null);
+  }
+
+  private Long insertDrink(String name, int priceCents, boolean active) {
+    return ((Number)
+            em.createNativeQuery(
+                    "INSERT INTO drink (name, price_cents, active, sort_order) "
+                        + "VALUES (:name, :price, :active, 0) RETURNING id")
+                .setParameter("name", name)
+                .setParameter("price", priceCents)
+                .setParameter("active", active)
+                .getSingleResult())
+        .longValue();
   }
 
   private Long insertUser(
@@ -182,6 +259,7 @@ class MemberStandTest {
   private void insertEntry(
       Long targetUserId,
       Long actorUserId,
+      Long drinkId,
       String label,
       int quantity,
       int unitPriceCents,
@@ -191,11 +269,12 @@ class MemberStandTest {
       Instant deletedAt) {
     int total = quantity * unitPriceCents;
     em.createNativeQuery(
-            "INSERT INTO drink_entry (target_user_id, actor_user_id, label, quantity, "
+            "INSERT INTO drink_entry (target_user_id, actor_user_id, drink_id, label, quantity, "
                 + "unit_price_cents, total_cents, source, created_at, invoice_id, deleted_at) "
-                + "VALUES (:target, :actor, :label, :qty, :unit, :total, :source, :createdAt, :invoiceId, :deletedAt)")
+                + "VALUES (:target, :actor, :drinkId, :label, :qty, :unit, :total, :source, :createdAt, :invoiceId, :deletedAt)")
         .setParameter("target", targetUserId)
         .setParameter("actor", actorUserId)
+        .setParameter("drinkId", drinkId)
         .setParameter("label", label)
         .setParameter("qty", quantity)
         .setParameter("unit", unitPriceCents)
@@ -237,6 +316,8 @@ class MemberStandTest {
     // openEntriesCount: 5 + 13 = 18 rows
     // openInvoices: BAR-OPEN remaining 900 - 400 = 500
     // totalDueCents: 3050 + 500 = 3550
+    // favoriteDrinkIds: Helles (qty 3), Gin Tonic (qty 2), Billed Wine (qty 1)
+    //   (excludes Cola net 0, Deleted Shot, Old Inactive, custom Wasser)
     String rawJson =
         given()
             .header(DEV_HEADER, kioskId)
@@ -253,14 +334,17 @@ class MemberStandTest {
             .body("openInvoicesCount", equalTo(1))
             .body("totalDueCents", equalTo(3550))
             .body("groupedOpenDrinks", hasSize(15))
+            .body("groupedOpenDrinks[0].drinkId", equalTo(ginTonicDrinkId.intValue()))
             .body("groupedOpenDrinks[0].label", equalTo("Gin Tonic"))
             .body("groupedOpenDrinks[0].quantity", equalTo(2))
             .body("groupedOpenDrinks[0].unitPriceCents", equalTo(500))
             .body("groupedOpenDrinks[0].totalCents", equalTo(1000))
+            .body("groupedOpenDrinks[1].drinkId", equalTo(hellesDrinkId.intValue()))
             .body("groupedOpenDrinks[1].label", equalTo("Helles"))
             .body("groupedOpenDrinks[1].quantity", equalTo(3))
             .body("groupedOpenDrinks[1].unitPriceCents", equalTo(250))
             .body("groupedOpenDrinks[1].totalCents", equalTo(750))
+            .body("groupedOpenDrinks[2].drinkId", nullValue())
             .body("groupedOpenDrinks[2].label", equalTo("Wasser #01"))
             .body("groupedOpenDrinks.label", not(hasItem("Cola")))
             .body("recentOpenEntries", hasSize(15))
@@ -272,6 +356,12 @@ class MemberStandTest {
             .body("openInvoices[0].totalCents", equalTo(900))
             .body("openInvoices[0].paidCents", equalTo(400))
             .body("openInvoices[0].remainingCents", equalTo(500))
+            .body(
+                "favoriteDrinkIds",
+                contains(
+                    hellesDrinkId.intValue(),
+                    ginTonicDrinkId.intValue(),
+                    billedWineDrinkId.intValue()))
             .extract()
             .asString();
 
@@ -283,6 +373,85 @@ class MemberStandTest {
     assertFalse(rawJson.contains(aliceSub));
     assertFalse(rawJson.contains("Deleted Shot"));
     assertFalse(rawJson.contains("Billed Wine"));
+  }
+
+  @Test
+  void favoriteDrinkIdsRanksByQuantityTieBreaksAndCapsAtEight() {
+    List<Long> rankedIds = seedBobFavoriteScenario();
+
+    given()
+        .header(DEV_HEADER, kioskId)
+        .when()
+        .get("/api/balances/member/" + bobId)
+        .then()
+        .statusCode(200)
+        .body("favoriteDrinkIds", hasSize(8))
+        .body(
+            "favoriteDrinkIds",
+            contains(
+                rankedIds.get(0).intValue(),
+                rankedIds.get(1).intValue(),
+                rankedIds.get(2).intValue(),
+                rankedIds.get(3).intValue(),
+                rankedIds.get(4).intValue(),
+                rankedIds.get(5).intValue(),
+                rankedIds.get(6).intValue(),
+                rankedIds.get(7).intValue()));
+  }
+
+  @Transactional
+  List<Long> seedBobFavoriteScenario() {
+    Instant base = Instant.now().minus(1, ChronoUnit.HOURS);
+    List<Long> drinks = new ArrayList<>();
+    for (int i = 0; i < 10; i++) {
+      drinks.add(insertDrink("StandTest-Fav-" + i + "-" + suffix, 200, true));
+    }
+    Long inactive = insertDrink("StandTest-Fav-Inactive-" + suffix, 200, false);
+
+    // Drink 0: qty 9 (highest)
+    insertEntry(bobId, bobId, drinks.get(0), "D0", 9, 200, "APP", base.plusSeconds(1), null, null);
+    // Drink 1 & 2: tied qty 5 -> Drink 2 is newer, so Drink 2 ranks before Drink 1
+    insertEntry(bobId, bobId, drinks.get(1), "D1", 5, 200, "APP", base.plusSeconds(10), null, null);
+    insertEntry(bobId, bobId, drinks.get(2), "D2", 5, 200, "APP", base.plusSeconds(20), null, null);
+    // Drink 3 & 4: tied qty 4 AND same timestamp -> smaller drink_id (drinks.get(3)) first
+    Instant tieTs = base.plusSeconds(30);
+    insertEntry(bobId, bobId, drinks.get(3), "D3", 4, 200, "APP", tieTs, null, null);
+    insertEntry(bobId, bobId, drinks.get(4), "D4", 4, 200, "APP", tieTs, null, null);
+    // Drinks 5, 6, 7: qty 3, 2, 2 (7 newer than 6)
+    insertEntry(bobId, bobId, drinks.get(5), "D5", 3, 200, "APP", base.plusSeconds(40), null, null);
+    insertEntry(bobId, bobId, drinks.get(6), "D6", 2, 200, "APP", base.plusSeconds(50), null, null);
+    insertEntry(bobId, bobId, drinks.get(7), "D7", 2, 200, "APP", base.plusSeconds(60), null, null);
+    // Drinks 8 & 9: qty 1 -> pushed out by LIMIT 8
+    insertEntry(bobId, bobId, drinks.get(8), "D8", 1, 200, "APP", base.plusSeconds(70), null, null);
+    insertEntry(bobId, bobId, drinks.get(9), "D9", 1, 200, "APP", base.plusSeconds(80), null, null);
+
+    // Exclusions: inactive drink (qty 20), negative net drink, soft-deleted, custom null drink_id
+    insertEntry(
+        bobId, bobId, inactive, "Inactive", 20, 200, "APP", base.plusSeconds(90), null, null);
+    insertEntry(
+        bobId, bobId, drinks.get(9), "D9-cancel", -2, 200, "APP", base.plusSeconds(91), null, null);
+    insertEntry(
+        bobId,
+        bobId,
+        drinks.get(8),
+        "D8-del",
+        20,
+        200,
+        "APP",
+        base.plusSeconds(92),
+        null,
+        base.plusSeconds(95));
+    insertEntry(bobId, bobId, null, "Custom", 20, 200, "APP", base.plusSeconds(96), null, null);
+
+    return List.of(
+        drinks.get(0),
+        drinks.get(2),
+        drinks.get(1),
+        drinks.get(3),
+        drinks.get(4),
+        drinks.get(5),
+        drinks.get(7),
+        drinks.get(6));
   }
 
   @Test
@@ -313,7 +482,8 @@ class MemberStandTest {
         .body("totalDueCents", equalTo(0))
         .body("groupedOpenDrinks", hasSize(0))
         .body("recentOpenEntries", hasSize(0))
-        .body("openInvoices", hasSize(0));
+        .body("openInvoices", hasSize(0))
+        .body("favoriteDrinkIds", hasSize(0));
   }
 
   @Test

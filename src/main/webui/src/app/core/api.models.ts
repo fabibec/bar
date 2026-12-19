@@ -12,6 +12,28 @@ export interface AppConfigDto {
   zitadelClientId: string;
   zitadelScope: string;
   barName: string;
+  passwordLoginEnabled?: boolean;
+  registrationEnabled?: boolean;
+  googleLoginEnabled?: boolean;
+  appleLoginEnabled?: boolean;
+}
+
+export type IdpProvider = 'google' | 'apple';
+
+export interface PasswordLoginRequest {
+  identifier: string;
+  password: string;
+}
+
+export interface RegisterAccountRequest {
+  firstName: string;
+  lastName: string;
+  email: string;
+  password: string;
+}
+
+export interface IdpStartResponse {
+  authUrl: string;
 }
 
 export interface UserDto {
@@ -129,6 +151,10 @@ export function isTempTrend(value: unknown): value is TempTrend {
   return typeof value === 'string' && TREND_SET.has(value);
 }
 
+function isOptionalBoolean(value: unknown): value is boolean | undefined {
+  return value === undefined || typeof value === 'boolean';
+}
+
 export function isAppConfigDto(value: unknown): value is AppConfigDto {
   if (!isRecord(value)) {
     return false;
@@ -141,8 +167,46 @@ export function isAppConfigDto(value: unknown): value is AppConfigDto {
     typeof value['zitadelIssuer'] === 'string' &&
     typeof value['zitadelClientId'] === 'string' &&
     typeof value['zitadelScope'] === 'string' &&
-    typeof value['barName'] === 'string'
+    typeof value['barName'] === 'string' &&
+    isOptionalBoolean(value['passwordLoginEnabled']) &&
+    isOptionalBoolean(value['registrationEnabled']) &&
+    isOptionalBoolean(value['googleLoginEnabled']) &&
+    isOptionalBoolean(value['appleLoginEnabled'])
   );
+}
+
+export function isUserDto(value: unknown): value is UserDto {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (
+    typeof value['id'] !== 'number' ||
+    !Number.isInteger(value['id']) ||
+    value['id'] <= 0 ||
+    typeof value['username'] !== 'string' ||
+    typeof value['displayName'] !== 'string' ||
+    typeof value['active'] !== 'boolean' ||
+    typeof value['createdAt'] !== 'string'
+  ) {
+    return false;
+  }
+  if (value['email'] !== null && typeof value['email'] !== 'string') {
+    return false;
+  }
+  if (value['avatarColor'] !== null && typeof value['avatarColor'] !== 'string') {
+    return false;
+  }
+  if (!Array.isArray(value['roles'])) {
+    return false;
+  }
+  return value['roles'].every((role) => isAppRole(role));
+}
+
+export function isIdpStartResponse(value: unknown): value is IdpStartResponse {
+  if (!isRecord(value)) {
+    return false;
+  }
+  return typeof value['authUrl'] === 'string' && value['authUrl'].length > 0;
 }
 
 export function isApiErrorDto(value: unknown): value is ApiErrorDto {

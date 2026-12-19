@@ -9,6 +9,9 @@ export interface ZTabItem {
 @Component({
   selector: 'z-tabs',
   standalone: true,
+  host: {
+    class: 'block',
+  },
   template: `
     <div role="tablist" [class]="containerClass()">
       @for (tab of items(); track tab.value) {
@@ -32,7 +35,7 @@ export class ZTabsComponent {
 
   protected readonly containerClass = computed(() =>
     cn(
-      'inline-flex w-full overflow-hidden items-center gap-1 rounded-[var(--radius-control)] bg-[var(--surface-muted)] p-1',
+      'inline-flex w-full overflow-hidden items-center gap-1 rounded-lg border border-[var(--border)]/60 bg-[var(--surface-muted)] p-1',
       this.class(),
     ),
   );
@@ -40,9 +43,9 @@ export class ZTabsComponent {
   protected tabClass(tabValue: string): string {
     const active = this.value() === tabValue;
     return cn(
-      'min-w-0 flex-1 truncate min-h-[36px] rounded-[calc(var(--radius-control)-3px)] px-1.5 sm:px-3 py-1.5 text-[12px] sm:text-[14px] font-medium transition-all cursor-pointer select-none',
+      'min-w-0 flex-auto sm:flex-1 truncate min-h-[36px] rounded-md px-2 sm:px-3 py-1.5 text-[12px] sm:text-[13px] font-medium transition-colors cursor-pointer select-none',
       active
-        ? 'bg-[var(--surface)] text-[var(--text)] shadow-sm'
+        ? 'bg-[var(--surface)] text-[var(--text)] shadow-xs'
         : 'text-[var(--text-muted)] hover:text-[var(--text)]',
     );
   }

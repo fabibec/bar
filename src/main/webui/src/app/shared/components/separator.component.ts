@@ -6,6 +6,7 @@ import { cn } from '../utils/cn';
   standalone: true,
   template: '',
   host: {
+    class: 'block',
     role: 'separator',
     '[attr.aria-orientation]': 'orientation()',
     '[class]': 'computedClass()',

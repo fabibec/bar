@@ -10,6 +10,7 @@ import {
   ReceiptText,
   RefreshCw,
   Search,
+  Star,
   Users,
   Wallet,
   X,
@@ -18,6 +19,8 @@ import type { DirectoryUserDto } from '../../core/api.models';
 import { AuthService } from '../../core/auth.service';
 import {
   type ActivityLogDto,
+  buildFavoriteDrinks,
+  buildOpenDrinkCounts,
   type DrinkCategoryDto,
   type DrinkDto,
   type DrinkEntryDto,
@@ -30,36 +33,45 @@ import {
   MAX_ENTRY_NOTE_LENGTH,
   type MemberStandDto,
   parseEurToCents,
-  type ResolvedDrinkIcon,
-  resolveDrinkIcon,
   safeHexColor,
 } from '../../core/drinks.service';
 import { LoggerService } from '../../core/logger.service';
 import { ToastService } from '../../core/toast.service';
 import { UserService } from '../../core/user.service';
 import {
+  ZAlertComponent,
   ZAvatarComponent,
   ZBadgeComponent,
   ZButtonComponent,
   ZCardComponent,
   ZDialogComponent,
+  ZEmptyComponent,
   ZInputDirective,
+  ZPaginationComponent,
   ZSkeletonComponent,
 } from '../../shared/components';
 
-const ACTIVITY_LIMIT = 10;
+const ACTIVITY_LIMIT = 25;
+const MIN_CUSTOM_QTY = 1;
+const MAX_CUSTOM_QTY = 20;
+const POSITIVE_INT_REGEX = /^\d+$/;
+export const PERSON_PICKER_PAGE_SIZE = 8;
+export const ACTIVITY_PAGE_SIZE = 5;
 
 @Component({
   selector: 'app-drinks',
   standalone: true,
   imports: [
     LucideAngularModule,
+    ZAlertComponent,
     ZAvatarComponent,
     ZBadgeComponent,
     ZButtonComponent,
     ZCardComponent,
     ZDialogComponent,
+    ZEmptyComponent,
     ZInputDirective,
+    ZPaginationComponent,
     ZSkeletonComponent,
   ],
   templateUrl: './drinks.html',
@@ -82,6 +94,7 @@ export class DrinksComponent implements OnInit {
     chevronUp: ChevronUp,
     users: Users,
     search: Search,
+    star: Star,
     wallet: Wallet,
     receipt: ReceiptText,
     check: Check,
@@ -94,15 +107,21 @@ export class DrinksComponent implements OnInit {
   protected readonly safeHexColor = safeHexColor;
   protected readonly maxLabelLength = MAX_CUSTOM_LABEL_LENGTH;
   protected readonly maxNoteLength = MAX_ENTRY_NOTE_LENGTH;
+  protected readonly minCustomQty = MIN_CUSTOM_QTY;
+  protected readonly maxCustomQty = MAX_CUSTOM_QTY;
+  protected readonly personPageSize = PERSON_PICKER_PAGE_SIZE;
+  protected readonly activityPageSize = ACTIVITY_PAGE_SIZE;
 
   protected readonly directory = signal<DirectoryUserDto[]>([]);
   protected readonly categories = signal<DrinkCategoryDto[]>([]);
   protected readonly drinks = signal<DrinkDto[]>([]);
+  protected readonly popularDrinkIds = signal<number[]>([]);
   protected readonly activities = signal<ActivityLogDto[]>([]);
 
   protected readonly loading = signal<boolean>(true);
   protected readonly loadError = signal<string | null>(null);
   protected readonly activityExpanded = signal<boolean>(true);
+  protected readonly activityPage = signal<number>(1);
 
   protected readonly selectedUserId = signal<number | null>(null);
   protected readonly selectedCategoryId = signal<number | null>(null);
@@ -110,6 +129,7 @@ export class DrinksComponent implements OnInit {
 
   protected readonly personPickerOpen = signal<boolean>(false);
   protected readonly personSearchQuery = signal<string>('');
+  protected readonly personPage = signal<number>(1);
 
   protected readonly memberStand = signal<MemberStandDto | null>(null);
   protected readonly standLoading = signal<boolean>(false);
@@ -119,6 +139,7 @@ export class DrinksComponent implements OnInit {
   protected readonly customDialogOpen = signal<boolean>(false);
   protected readonly customLabel = signal<string>('');
   protected readonly customPriceRaw = signal<string>('');
+  protected readonly customQtyRaw = signal<string>('1');
   protected readonly customNote = signal<string>('');
   protected readonly customError = signal<string | null>(null);
   protected readonly customSubmitting = signal<boolean>(false);
@@ -154,6 +175,22 @@ export class DrinksComponent implements OnInit {
     return users.filter((u) => u.displayName.toLowerCase().includes(query));
   });
 
+  protected readonly pagedPickerUsers = computed<DirectoryUserDto[]>(() => {
+    const users = this.filteredPickerUsers();
+    const totalPages = Math.max(1, Math.ceil(users.length / PERSON_PICKER_PAGE_SIZE));
+    const page = Math.min(Math.max(1, this.personPage()), totalPages);
+    const start = (page - 1) * PERSON_PICKER_PAGE_SIZE;
+    return users.slice(start, start + PERSON_PICKER_PAGE_SIZE);
+  });
+
+  protected readonly pagedActivities = computed<ActivityLogDto[]>(() => {
+    const items = this.activities();
+    const totalPages = Math.max(1, Math.ceil(items.length / ACTIVITY_PAGE_SIZE));
+    const page = Math.min(Math.max(1, this.activityPage()), totalPages);
+    const start = (page - 1) * ACTIVITY_PAGE_SIZE;
+    return items.slice(start, start + ACTIVITY_PAGE_SIZE);
+  });
+
   protected readonly selectedUser = computed<DirectoryUserDto | null>(() => {
     const id = this.selectedUserId();
     if (id === null) {
@@ -176,10 +213,21 @@ export class DrinksComponent implements OnInit {
 
   protected readonly visibleDrinks = computed<DrinkDto[]>(() => {
     const catId = this.selectedCategoryId();
+    if (catId === null) {
+      return buildFavoriteDrinks(
+        this.drinks(),
+        this.memberStand()?.favoriteDrinkIds,
+        this.popularDrinkIds(),
+      );
+    }
     return [...this.drinks()]
-      .filter((d) => d.active && (catId === null || d.categoryId === catId))
+      .filter((d) => d.active && d.categoryId === catId)
       .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'de'));
   });
+
+  protected readonly openDrinkCounts = computed<Map<number, number>>(() =>
+    buildOpenDrinkCounts(this.drinks(), this.memberStand()?.groupedOpenDrinks),
+  );
 
   private readonly categoryMap = computed<Map<number, DrinkCategoryDto>>(() => {
     const map = new Map<number, DrinkCategoryDto>();
@@ -222,6 +270,9 @@ export class DrinksComponent implements OnInit {
       next: (catalog) => {
         this.categories.set(Array.isArray(catalog.categories) ? catalog.categories : []);
         this.drinks.set(Array.isArray(catalog.drinks) ? catalog.drinks : []);
+        this.popularDrinkIds.set(
+          Array.isArray(catalog.popularDrinkIds) ? catalog.popularDrinkIds : [],
+        );
         this.loading.set(false);
       },
       error: (err) => {
@@ -243,6 +294,7 @@ export class DrinksComponent implements OnInit {
     this.drinksService.listActivity({ limit: ACTIVITY_LIMIT, category: 'DRINK' }).subscribe({
       next: (rows) => {
         this.activities.set(Array.isArray(rows) ? rows : []);
+        this.activityPage.set(1);
       },
       error: (err) => {
         this.logger.warn('drinks', 'activity_load_failed', { err });
@@ -276,16 +328,19 @@ export class DrinksComponent implements OnInit {
 
   protected openPersonPicker(): void {
     this.personSearchQuery.set('');
+    this.personPage.set(1);
     this.personPickerOpen.set(true);
   }
 
   protected onPersonSearchInput(event: Event): void {
     const target = event.target as HTMLInputElement;
     this.personSearchQuery.set(target.value);
+    this.personPage.set(1);
   }
 
   protected clearPersonSearch(): void {
     this.personSearchQuery.set('');
+    this.personPage.set(1);
   }
 
   protected selectUser(userId: number): void {
@@ -331,8 +386,8 @@ export class DrinksComponent implements OnInit {
     return safeHexColor(this.categoryMap().get(categoryId)?.color, '#007aff');
   }
 
-  protected iconFor(drink: DrinkDto): ResolvedDrinkIcon {
-    return resolveDrinkIcon(drink.icon);
+  protected openCountForDrink(drinkId: number): number {
+    return this.openDrinkCounts().get(drinkId) ?? 0;
   }
 
   protected isInFlight(drinkId: number, delta: 1 | -1): boolean {
@@ -344,6 +399,9 @@ export class DrinksComponent implements OnInit {
     const targetUserId = this.selectedUserId();
     if (targetUserId === null) {
       this.toast.warning('Bitte zuerst eine Person auswählen.');
+      return;
+    }
+    if (delta < 0 && this.openCountForDrink(drink.id) <= 0) {
       return;
     }
 
@@ -380,6 +438,7 @@ export class DrinksComponent implements OnInit {
   protected openCustomDialog(): void {
     this.customLabel.set('');
     this.customPriceRaw.set('');
+    this.customQtyRaw.set('1');
     this.customNote.set('');
     this.customError.set(null);
     this.customDialogOpen.set(true);
@@ -396,6 +455,14 @@ export class DrinksComponent implements OnInit {
   protected onCustomPriceInput(event: Event): void {
     const target = event.target as HTMLInputElement;
     this.customPriceRaw.set(target.value);
+    if (this.customError()) {
+      this.customError.set(null);
+    }
+  }
+
+  protected onCustomQtyInput(event: Event): void {
+    const target = event.target as HTMLInputElement;
+    this.customQtyRaw.set(target.value);
     if (this.customError()) {
       this.customError.set(null);
     }
@@ -432,6 +499,15 @@ export class DrinksComponent implements OnInit {
       return;
     }
 
+    const rawQty = this.customQtyRaw().trim();
+    const quantity = POSITIVE_INT_REGEX.test(rawQty) ? Number.parseInt(rawQty, 10) : Number.NaN;
+    if (!Number.isSafeInteger(quantity) || quantity < MIN_CUSTOM_QTY || quantity > MAX_CUSTOM_QTY) {
+      this.customError.set(
+        `Bitte eine gültige Anzahl zwischen ${MIN_CUSTOM_QTY} und ${MAX_CUSTOM_QTY} eingeben.`,
+      );
+      return;
+    }
+
     const rawNote = this.customNote().trim();
     if (rawNote.length > MAX_ENTRY_NOTE_LENGTH) {
       this.customError.set(`Die Notiz darf maximal ${MAX_ENTRY_NOTE_LENGTH} Zeichen lang sein.`);
@@ -446,7 +522,7 @@ export class DrinksComponent implements OnInit {
         targetUserId,
         customLabel: label,
         customPriceCents: priceCents,
-        quantity: 1,
+        quantity,
         source: 'APP',
         note: rawNote.length > 0 ? rawNote : null,
       })

@@ -2,6 +2,9 @@ import type { HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { AuthService, DEV_USER_HEADER } from './auth.service';
 
+export const CSRF_GUARD_HEADER = 'X-Requested-With';
+export const CSRF_GUARD_VALUE = 'bar-webapp';
+
 export function isSameOriginApiUrl(rawUrl: string, origin = window.location.origin): boolean {
   if (!rawUrl) {
     return false;
@@ -21,34 +24,23 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   const authService = inject(AuthService);
   const mode = authService.authMode();
+  const headersToSet: Record<string, string> = {};
 
-  if (mode === 'zitadel') {
-    const token = authService.getAccessToken();
-    if (!token || req.headers.has('Authorization')) {
-      return next(req);
-    }
-    return next(
-      req.clone({
-        setHeaders: {
-          Authorization: `Bearer ${token}`,
-        },
-      }),
-    );
+  if (!req.headers.has(CSRF_GUARD_HEADER)) {
+    headersToSet[CSRF_GUARD_HEADER] = CSRF_GUARD_VALUE;
   }
 
   if (mode === 'dev') {
     const devUserId = authService.devUserId();
-    if (devUserId === null || req.headers.has(DEV_USER_HEADER)) {
-      return next(req);
+    if (devUserId !== null && !req.headers.has(DEV_USER_HEADER)) {
+      headersToSet[DEV_USER_HEADER] = String(devUserId);
     }
-    return next(
-      req.clone({
-        setHeaders: {
-          [DEV_USER_HEADER]: String(devUserId),
-        },
-      }),
-    );
   }
 
-  return next(req);
+  return next(
+    req.clone({
+      withCredentials: true,
+      setHeaders: headersToSet,
+    }),
+  );
 };

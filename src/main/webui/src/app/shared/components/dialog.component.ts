@@ -9,7 +9,7 @@ import { cn } from '../utils/cn';
   template: `
     @if (open()) {
       <div
-        class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-sm p-0 sm:p-4"
+        class="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-[2px] p-0 sm:p-4"
         (click)="onBackdropClick()"
       >
         <div
@@ -19,9 +19,9 @@ import { cn } from '../utils/cn';
           [class]="panelClass()"
           (click)="$event.stopPropagation()"
         >
-          <div class="flex items-center justify-between gap-3 pb-3">
+          <div class="shrink-0 flex items-center justify-between gap-3 border-b border-[var(--border)] px-6 py-4">
             @if (title()) {
-              <h2 class="text-[18px] font-semibold tracking-tight text-[var(--text)]">
+              <h2 class="text-[16px] font-semibold tracking-tight text-[var(--text)]">
                 {{ title() }}
               </h2>
             } @else {
@@ -31,12 +31,17 @@ import { cn } from '../utils/cn';
               type="button"
               aria-label="Schließen"
               (click)="close()"
-              class="inline-flex h-9 w-9 items-center justify-center rounded-full bg-[var(--surface-muted)] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer transition-colors"
+              class="inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text)]/40 cursor-pointer transition-colors"
             >
               <lucide-icon [img]="closeIcon" [size]="18" />
             </button>
           </div>
-          <ng-content />
+          <div
+            data-testid="z-dialog-body"
+            class="min-h-0 flex-1 overflow-y-auto px-6 pt-5 pb-2"
+          >
+            <ng-content />
+          </div>
         </div>
       </div>
     }
@@ -52,7 +57,7 @@ export class ZDialogComponent {
 
   protected readonly panelClass = computed(() =>
     cn(
-      'w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl border border-[var(--border)] bg-[var(--surface-elevated)] p-5 shadow-[var(--shadow-float)] safe-bottom',
+      'flex max-h-[88vh] w-full sm:max-w-md flex-col overflow-hidden rounded-t-2xl sm:rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] pb-[calc(1rem+env(safe-area-inset-bottom,0px))] shadow-[var(--shadow-float)]',
       this.class(),
     ),
   );

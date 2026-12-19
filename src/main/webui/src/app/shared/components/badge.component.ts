@@ -3,12 +3,12 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../utils/cn';
 
 export const badgeVariants = cva(
-  'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px] font-medium whitespace-nowrap transition-colors',
+  'inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[12px] font-medium whitespace-nowrap transition-colors',
   {
     variants: {
       variant: {
-        default: 'bg-[var(--accent-soft)] text-[var(--accent)]',
-        secondary: 'bg-[var(--surface-muted)] text-[var(--text-muted)]',
+        default: 'bg-[var(--accent)] text-[var(--accent-foreground)]',
+        secondary: 'bg-[var(--surface-muted)] text-[var(--text)] border border-[var(--border)]/60',
         success: 'bg-[var(--success-soft)] text-[var(--success)]',
         warning: 'bg-[var(--warning-soft)] text-[var(--warning)]',
         destructive: 'bg-[var(--danger-soft)] text-[var(--danger)]',

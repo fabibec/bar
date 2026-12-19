@@ -26,16 +26,20 @@ export class ZSwitchComponent {
 
   protected readonly trackClass = computed(() =>
     cn(
-      'relative inline-flex h-[31px] w-[51px] shrink-0 items-center rounded-full p-[2px] transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] disabled:opacity-50 cursor-pointer',
-      this.checked() ? 'bg-[var(--success)]' : 'bg-[var(--border)]',
+      'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text)]/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] disabled:opacity-50 cursor-pointer',
+      this.checked()
+        ? 'bg-[var(--accent)] border-transparent'
+        : 'bg-[var(--surface-muted)] border-[var(--border)]',
       this.class(),
     ),
   );
 
   protected readonly thumbClass = computed(() =>
     cn(
-      'pointer-events-none block h-[27px] w-[27px] rounded-full bg-white shadow-md transition-transform duration-200',
-      this.checked() ? 'translate-x-[20px]' : 'translate-x-0',
+      'pointer-events-none block h-5 w-5 rounded-full shadow-xs transition-transform duration-150',
+      this.checked()
+        ? 'translate-x-5 bg-[var(--accent-foreground)]'
+        : 'translate-x-0.5 bg-[var(--text-muted)]',
     ),
   );
 

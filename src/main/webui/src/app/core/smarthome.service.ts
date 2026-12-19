@@ -61,20 +61,21 @@ export class SmarthomeService implements OnDestroy {
     effect(() => {
       const canConnect = this.authService.hasAnyRole('member', 'smarthome', 'admin');
       const mode = this.authService.authMode();
-      const token = this.authService.accessToken();
+      const isAuthenticated = this.authService.isAuthenticated();
+      const userId = this.authService.currentUser()?.id ?? null;
       const devUserId = this.authService.devUserId();
 
-      if (!canConnect || !mode) {
+      if (!canConnect || !mode || !isAuthenticated) {
         this.disconnect();
         return;
       }
 
-      if (mode === 'zitadel' && token) {
-        const key = `zitadel:${token.slice(-16)}`;
+      if (mode === 'zitadel') {
+        const key = `zitadel:${userId ?? 'session'}`;
         if (this.activeKey !== key) {
           this.disconnect();
           this.activeKey = key;
-          this.connectZitadel(token);
+          this.connectZitadel();
         }
       } else if (mode === 'dev' && devUserId !== null) {
         const key = `dev:${devUserId}`;
@@ -191,11 +192,9 @@ export class SmarthomeService implements OnDestroy {
     return `${protocol}//${window.location.host}/ws/devices`;
   }
 
-  private connectZitadel(token: string): void {
-    const quarkusHeaderProtocol = encodeURIComponent(
-      `quarkus-http-upgrade#Authorization#Bearer ${token}`,
-    );
-    this.openSocket(this.buildBaseUrl(), ['bearer-token-carrier', quarkusHeaderProtocol]);
+  private connectZitadel(): void {
+    // Browser automatically attaches the HttpOnly BAR_SESSION cookie on WebSocket upgrade.
+    this.openSocket(this.buildBaseUrl());
   }
 
   private connectDev(devUserId: number): void {
@@ -264,9 +263,8 @@ export class SmarthomeService implements OnDestroy {
       this.reconnectTimer = null;
       const mode = this.authService.authMode();
       if (mode === 'zitadel') {
-        const token = this.authService.getAccessToken();
-        if (token) {
-          this.connectZitadel(token);
+        if (this.authService.isAuthenticated()) {
+          this.connectZitadel();
         }
       } else if (mode === 'dev') {
         const id = this.authService.devUserId();

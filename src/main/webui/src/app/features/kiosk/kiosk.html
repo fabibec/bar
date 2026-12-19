@@ -6,22 +6,10 @@
       <h1 class="text-[18px] sm:text-[20px] font-bold tracking-tight text-[var(--text)] truncate">
         {{ barName() }}
       </h1>
-      <span
-        class="hidden sm:inline-flex items-center rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--accent)]"
-      >
+      <z-badge variant="secondary" class="hidden sm:inline-flex uppercase tracking-wide">
         Kiosk
-      </span>
+      </z-badge>
     </div>
-
-    @if (latestTicker(); as ticker) {
-      <div
-        class="hidden md:flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3.5 py-1 text-[13px] font-medium text-[var(--text-muted)] max-w-xs truncate"
-        aria-live="polite"
-      >
-        <span class="h-2 w-2 rounded-full bg-[var(--success)] shrink-0"></span>
-        <span class="truncate">{{ ticker }}</span>
-      </div>
-    }
 
     <button
       z-button
@@ -38,8 +26,8 @@
 
   <main class="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 space-y-5">
     @if (!selectedUser()) {
-      <!-- State 1: Wer bist du? -->
-      <section class="space-y-4">
+      <!-- State 1: Wer bist du? (intentionally unpaginated for instant kiosk taps) -->
+      <section class="space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h2 class="text-[26px] font-bold tracking-tight text-[var(--text)]">Wer bist du?</h2>
@@ -75,7 +63,7 @@
                   data-testid="kiosk-search-clear"
                   aria-label="Suche löschen"
                   (click)="clearMemberSearch()"
-                  class="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-[var(--surface-muted)] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex h-7 w-7 items-center justify-center rounded-md bg-[var(--surface-muted)] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
                 >
                   <lucide-icon [img]="icons.close" [size]="14" />
                 </button>
@@ -87,22 +75,20 @@
         @if (loading() && sortedUsers().length === 0) {
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5">
             @for (item of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]; track item) {
-              <z-skeleton class="h-[58px] rounded-2xl" />
+              <z-skeleton class="h-[58px] rounded-[var(--radius-card)]" />
             }
           </div>
         } @else if (sortedUsers().length === 0) {
-          <z-card class="py-10 text-center text-[14px] text-[var(--text-muted)]">
-            Keine Mitglieder gefunden.
-          </z-card>
+          <z-empty title="Keine Mitglieder" description="Keine Mitglieder gefunden." />
         } @else if (filteredUsers().length === 0) {
-          <z-card class="py-10 text-center space-y-2">
-            <p class="text-[15px] text-[var(--text-muted)]">
-              Keine Treffer für „{{ memberSearchQuery().trim() }}“.
-            </p>
+          <z-empty
+            title="Keine Treffer"
+            [description]="'Keine Treffer für „' + memberSearchQuery().trim() + '“.'"
+          >
             <button z-button variant="secondary" size="sm" type="button" (click)="clearMemberSearch()">
               Suche zurücksetzen
             </button>
-          </z-card>
+          </z-empty>
         } @else {
           <div
             class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5"
@@ -115,7 +101,7 @@
                 [attr.data-testid]="'kiosk-member-' + user.id"
                 [attr.aria-pressed]="selectedUserId() === user.id"
                 (click)="selectMember(user.id)"
-                class="flex min-h-[58px] items-center gap-2.5 rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left shadow-[var(--shadow-card)] transition-all duration-150 hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]/40 active:scale-[0.97] cursor-pointer"
+                class="flex min-h-[58px] items-center gap-2.5 rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-left shadow-[var(--shadow-card)] transition-colors duration-150 hover:border-[var(--text)]/30 hover:bg-[var(--surface-muted)]/60 active:scale-[0.98] cursor-pointer"
               >
                 <z-avatar [name]="user.displayName" [color]="user.avatarColor" size="sm" class="shrink-0" />
                 <span class="truncate text-[15px] font-semibold text-[var(--text)]">
@@ -129,8 +115,9 @@
     } @else {
       <!-- State 2: Active Member Booking & Live Stand -->
       @if (selectedUser(); as active) {
-        <section
-          class="hig-card flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between"
+        <z-card
+          [padded]="false"
+          class="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between"
           aria-label="Ausgewähltes Mitglied"
         >
           <div class="flex items-center gap-3.5 min-w-0">
@@ -147,9 +134,9 @@
 
           <div class="flex flex-wrap items-center gap-2.5 sm:justify-end">
             <div
-              class="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-4 py-1.5 text-[14px] font-semibold text-[var(--text)] tabular-nums"
+              class="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 py-2 text-[14px] font-semibold text-[var(--text)] tabular-nums"
             >
-              <lucide-icon [img]="icons.wallet" [size]="16" class="text-[var(--accent)] shrink-0" />
+              <lucide-icon [img]="icons.wallet" [size]="16" class="text-[var(--text-muted)] shrink-0" />
               @if (memberStand(); as stand) {
                 <span>Offen: {{ formatEur(stand.totalDueCents) }}</span>
               } @else if (standLoading()) {
@@ -158,6 +145,18 @@
                 <span class="text-[var(--text-muted)]">Stand nicht verfügbar</span>
               }
             </div>
+
+            <button
+              z-button
+              variant="outline"
+              type="button"
+              data-testid="kiosk-open-custom-entry"
+              (click)="openCustomDialog()"
+              class="min-h-[44px]"
+            >
+              <lucide-icon [img]="icons.plus" [size]="16" />
+              <span>Freie Ausgabe</span>
+            </button>
 
             <button
               z-button
@@ -181,28 +180,30 @@
               <span>Fertig</span>
             </button>
           </div>
-        </section>
+        </z-card>
 
-        <section class="space-y-4">
-          @if (sortedCategories().length > 1) {
+        <section class="space-y-5">
+          @if (sortedCategories().length > 0) {
             <div
-              class="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              class="flex gap-2 overflow-x-auto scrollbar-none py-1 -mx-1 px-1"
               role="tablist"
               aria-label="Kategorien"
             >
               <button
                 type="button"
                 role="tab"
+                data-testid="kiosk-tab-favorites"
                 [attr.aria-selected]="selectedCategoryId() === null"
                 (click)="selectCategory(null)"
-                class="inline-flex min-h-[38px] shrink-0 items-center rounded-full border px-4 py-1.5 text-[13px] font-medium transition-all active:scale-[0.97] cursor-pointer"
+                class="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full border px-4 py-1.5 text-[13px] font-medium transition-all active:scale-[0.97] cursor-pointer"
                 [class]="
                   selectedCategoryId() === null
-                    ? 'bg-[var(--text)] text-[var(--bg)] border-transparent'
-                    : 'bg-[var(--surface)] text-[var(--text-muted)] border-[var(--border)]'
+                    ? 'bg-[var(--accent)] text-[var(--accent-foreground)] border-transparent shadow-xs'
+                    : 'bg-[var(--surface)] text-[var(--text-muted)] border-[var(--border)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)]'
                 "
               >
-                Alle
+                <lucide-icon [img]="icons.star" [size]="14" />
+                <span>Favoriten</span>
               </button>
               @for (cat of sortedCategories(); track cat.id) {
                 <button
@@ -213,8 +214,8 @@
                   class="inline-flex min-h-[38px] shrink-0 items-center gap-2 rounded-full border px-4 py-1.5 text-[13px] font-medium transition-all active:scale-[0.97] cursor-pointer"
                   [class]="
                     selectedCategoryId() === cat.id
-                      ? 'bg-[var(--text)] text-[var(--bg)] border-transparent'
-                      : 'bg-[var(--surface)] text-[var(--text-muted)] border-[var(--border)]'
+                      ? 'bg-[var(--accent)] text-[var(--accent-foreground)] border-transparent shadow-xs'
+                      : 'bg-[var(--surface)] text-[var(--text-muted)] border-[var(--border)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)]'
                   "
                 >
                   <span
@@ -234,21 +235,23 @@
               }
             </div>
           } @else if (loadError(); as error) {
-            <z-card class="text-center space-y-3 py-10">
-              <p class="text-[15px] text-[var(--danger)]">{{ error }}</p>
+            <div class="space-y-3">
+              <z-alert variant="destructive" title="Getränkekarte konnte nicht geladen werden">
+                {{ error }}
+              </z-alert>
               <button z-button variant="secondary" type="button" (click)="loadData()">
                 <lucide-icon [img]="icons.refresh" [size]="16" />
                 <span>Erneut versuchen</span>
               </button>
-            </z-card>
+            </div>
           } @else if (visibleDrinks().length === 0) {
-            <z-card class="text-center py-10">
-              <p class="text-[15px] text-[var(--text-muted)]">Keine aktiven Getränke verfügbar.</p>
-            </z-card>
+            <z-empty
+              title="Keine aktiven Getränke"
+              description="Keine aktiven Getränke verfügbar."
+            />
           } @else {
             <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
               @for (drink of visibleDrinks(); track drink.id) {
-                @let resolvedIcon = iconFor(drink);
                 <div
                   class="relative rounded-[var(--radius-card)] border border-[var(--border)] bg-[var(--surface)] shadow-[var(--shadow-card)] overflow-hidden"
                 >
@@ -257,30 +260,29 @@
                     [attr.data-testid]="'kiosk-drink-plus-' + drink.id"
                     [disabled]="isInFlight(drink.id, 1)"
                     (click)="bookDrink(drink, 1)"
-                    class="flex w-full min-h-[144px] flex-col items-start justify-between p-5 pr-16 text-left transition-transform duration-100 active:scale-[0.97] hover:bg-[var(--surface-muted)]/50 disabled:opacity-60 cursor-pointer"
+                    class="flex w-full min-h-[136px] flex-col items-start justify-between p-5 pr-16 text-left transition-colors duration-100 active:scale-[0.98] hover:bg-[var(--surface-muted)]/50 disabled:opacity-60 cursor-pointer"
                   >
-                    <span
-                      class="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl"
-                      [style.background-color]="categoryColor(drink.categoryId) + '1f'"
-                      [style.color]="categoryColor(drink.categoryId)"
-                      aria-hidden="true"
-                    >
-                      @if (resolvedIcon.lucideIcon; as lucideImg) {
-                        <lucide-icon [img]="lucideImg" [size]="24" />
-                      } @else if (resolvedIcon.emoji; as emoji) {
-                        <span class="text-[24px] leading-none">{{ emoji }}</span>
-                      } @else {
-                        <span
-                          class="h-3 w-3 rounded-full"
-                          [style.background-color]="categoryColor(drink.categoryId)"
-                        ></span>
+                    <div class="flex min-h-[26px] items-center gap-2">
+                      <span
+                        class="h-2.5 w-2.5 rounded-full shrink-0"
+                        [style.background-color]="categoryColor(drink.categoryId)"
+                        aria-hidden="true"
+                      ></span>
+                      @if (openCountForDrink(drink.id); as count) {
+                        <z-badge
+                          variant="default"
+                          [attr.data-testid]="'drink-open-count-' + drink.id"
+                          class="tabular-nums font-semibold"
+                        >
+                          {{ count }}×
+                        </z-badge>
                       }
-                    </span>
+                    </div>
                     <div class="space-y-1 w-full pt-3">
-                      <p class="text-[20px] font-bold leading-tight text-[var(--text)] line-clamp-2">
+                      <p class="text-[19px] font-bold leading-snug text-[var(--text)] line-clamp-2">
                         {{ drink.name }}
                       </p>
-                      <p class="text-[16px] font-medium text-[var(--text-muted)] tabular-nums">
+                      <p class="text-[15px] font-medium text-[var(--text-muted)] tabular-nums">
                         {{ formatEur(drink.priceCents) }}
                       </p>
                     </div>
@@ -290,9 +292,9 @@
                     type="button"
                     [attr.data-testid]="'kiosk-drink-minus-' + drink.id"
                     [attr.aria-label]="'1× ' + drink.name + ' abziehen'"
-                    [disabled]="isInFlight(drink.id, -1)"
+                    [disabled]="isInFlight(drink.id, -1) || openCountForDrink(drink.id) <= 0"
                     (click)="bookDrink(drink, -1, $event)"
-                    class="absolute top-3 right-3 inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)] transition-all duration-100 hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] active:scale-90 disabled:opacity-50 cursor-pointer"
+                    class="absolute top-3 right-3 inline-flex h-11 w-11 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)] transition-all duration-100 hover:border-[var(--danger)]/35 hover:bg-[var(--danger-soft)] hover:text-[var(--danger)] active:scale-90 disabled:opacity-30 disabled:cursor-not-allowed disabled:hover:border-[var(--border)] disabled:hover:bg-[var(--surface-muted)] disabled:hover:text-[var(--text-muted)] cursor-pointer"
                   >
                     <lucide-icon [img]="icons.minus" [size]="18" />
                   </button>
@@ -313,26 +315,28 @@
   class="sm:max-w-lg"
 >
   <div
-    class="space-y-4 max-h-[72vh] overflow-y-auto pr-0.5"
+    class="space-y-5"
     data-testid="kiosk-stand-dialog"
     (click)="onStandInteraction()"
-    (scroll)="onStandInteraction()"
+    (pointerdown)="onStandInteraction()"
   >
     @if (standLoading() && !memberStand()) {
       <div class="space-y-3">
-        <z-skeleton class="h-28 rounded-2xl" />
-        <z-skeleton class="h-20 rounded-2xl" />
+        <z-skeleton class="h-28 rounded-lg" />
+        <z-skeleton class="h-20 rounded-lg" />
       </div>
     } @else if (standError(); as error) {
-      <div class="space-y-3 py-6 text-center">
-        <p class="text-[14px] text-[var(--danger)]">{{ error }}</p>
+      <div class="space-y-3">
+        <z-alert variant="destructive" title="Stand konnte nicht geladen werden">
+          {{ error }}
+        </z-alert>
         <button z-button variant="secondary" size="sm" type="button" (click)="retryLoadStand()">
           <lucide-icon [img]="icons.refresh" [size]="15" />
           <span>Erneut versuchen</span>
         </button>
       </div>
     } @else if (memberStand(); as stand) {
-      <div class="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
+      <z-card [padded]="false" class="rounded-lg p-4 space-y-3">
         <div class="flex items-center justify-between gap-3">
           <div class="flex items-center gap-2.5 min-w-0">
             <z-avatar [name]="stand.displayName" [color]="stand.avatarColor" size="sm" />
@@ -351,7 +355,7 @@
         </div>
 
         <div class="grid grid-cols-2 gap-2.5 border-t border-[var(--border)] pt-3">
-          <div class="rounded-xl bg-[var(--surface-muted)] px-3 py-2.5">
+          <div class="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/60 px-3 py-2.5">
             <p class="text-[12px] font-medium text-[var(--text-muted)]">Offene Strichliste</p>
             <p class="text-[17px] font-bold text-[var(--text)] tabular-nums">
               {{ formatEur(stand.openEntriesCents) }}
@@ -360,7 +364,7 @@
               {{ stand.openEntriesCount }} {{ stand.openEntriesCount === 1 ? 'Buchung' : 'Buchungen' }}
             </p>
           </div>
-          <div class="rounded-xl bg-[var(--surface-muted)] px-3 py-2.5">
+          <div class="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)]/60 px-3 py-2.5">
             <p class="text-[12px] font-medium text-[var(--text-muted)]">Offene Rechnungen</p>
             <p class="text-[17px] font-bold text-[var(--text)] tabular-nums">
               {{ formatEur(stand.openInvoicesCents) }}
@@ -370,87 +374,232 @@
             </p>
           </div>
         </div>
-      </div>
+      </z-card>
 
       <div class="space-y-2">
-        <h3 class="text-[13px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-          Aktuelle Strichliste
-        </h3>
+        <div class="flex items-center justify-between gap-2">
+          <h3 class="text-[12px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+            Aktuelle Strichliste
+          </h3>
+          @if (stand.groupedOpenDrinks.length > 0) {
+            <z-badge variant="secondary" class="tabular-nums">
+              {{ stand.groupedOpenDrinks.length }}
+            </z-badge>
+          }
+        </div>
         @if (stand.groupedOpenDrinks.length === 0) {
-          <p class="rounded-2xl border border-[var(--border)] bg-[var(--surface)] px-4 py-4 text-center text-[13px] text-[var(--text-muted)]">
-            Keine offenen Getränke auf der Strichliste.
-          </p>
+          <z-empty
+            title="Keine offenen Getränke"
+            description="Keine offenen Getränke auf der Strichliste."
+            class="rounded-lg py-6"
+          />
         } @else {
-          <ul class="divide-y divide-[var(--border)] rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
-            @for (row of stand.groupedOpenDrinks; track row.label + '-' + row.unitPriceCents) {
-              <li class="flex items-center justify-between gap-3 px-4 py-2.5 text-[15px]">
-                <span class="truncate font-medium text-[var(--text)]">
-                  {{ row.quantity }}× {{ row.label }}
-                </span>
-                <span class="shrink-0 font-semibold text-[var(--text)] tabular-nums">
-                  {{ formatEur(row.totalCents) }}
-                </span>
-              </li>
-            }
-          </ul>
+          <z-card [padded]="false" class="overflow-hidden rounded-lg">
+            <ul class="divide-y divide-[var(--border)]">
+              @for (row of stand.groupedOpenDrinks; track row.label + '-' + row.unitPriceCents) {
+                <li class="flex items-center justify-between gap-3 px-4 py-2.5 text-[15px]">
+                  <span class="truncate font-medium text-[var(--text)]">
+                    {{ row.quantity }}× {{ row.label }}
+                  </span>
+                  <span class="shrink-0 font-semibold text-[var(--text)] tabular-nums">
+                    {{ formatEur(row.totalCents) }}
+                  </span>
+                </li>
+              }
+            </ul>
+          </z-card>
         }
       </div>
 
       @if (stand.recentOpenEntries.length > 0) {
         <div class="space-y-2">
-          <h3 class="text-[13px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-            Letzte Buchungen
-          </h3>
-          <ul class="divide-y divide-[var(--border)] rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
-            @for (entry of stand.recentOpenEntries; track entry.id) {
-              <li class="flex items-center justify-between gap-3 px-4 py-2.5">
-                <div class="min-w-0">
-                  <p class="truncate text-[14px] font-medium text-[var(--text)]">
-                    {{ entry.quantity > 0 ? '+' + entry.quantity : entry.quantity }}× {{ entry.label }}
-                  </p>
-                  <p class="text-[12px] text-[var(--text-muted)]">
-                    {{ formatRelativeTime(entry.createdAt) }}
-                  </p>
-                </div>
-                <div class="flex shrink-0 items-center gap-2">
-                  <z-badge [variant]="entry.source === 'KIOSK' ? 'warning' : 'secondary'">
-                    {{ entry.source === 'KIOSK' ? 'Kiosk' : 'App' }}
-                  </z-badge>
-                  <span class="text-[14px] font-semibold text-[var(--text)] tabular-nums">
-                    {{ formatEur(entry.totalCents) }}
-                  </span>
-                </div>
-              </li>
-            }
-          </ul>
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="text-[12px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              Letzte Buchungen
+            </h3>
+            <z-badge variant="secondary" class="tabular-nums">
+              {{ stand.recentOpenEntries.length }}
+            </z-badge>
+          </div>
+          <z-card [padded]="false" class="overflow-hidden rounded-lg">
+            <ul class="divide-y divide-[var(--border)]">
+              @for (entry of stand.recentOpenEntries; track entry.id) {
+                <li class="flex items-center justify-between gap-3 px-4 py-2.5">
+                  <div class="min-w-0">
+                    <p class="truncate text-[14px] font-medium text-[var(--text)]">
+                      {{ entry.quantity > 0 ? '+' + entry.quantity : entry.quantity }}× {{ entry.label }}
+                    </p>
+                    <p class="text-[12px] text-[var(--text-muted)]">
+                      {{ formatRelativeTime(entry.createdAt) }}
+                    </p>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-2">
+                    <z-badge [variant]="entry.source === 'KIOSK' ? 'warning' : 'secondary'">
+                      {{ entry.source === 'KIOSK' ? 'Kiosk' : 'App' }}
+                    </z-badge>
+                    <span class="text-[14px] font-semibold text-[var(--text)] tabular-nums">
+                      {{ formatEur(entry.totalCents) }}
+                    </span>
+                  </div>
+                </li>
+              }
+            </ul>
+          </z-card>
         </div>
       }
 
       @if (stand.openInvoices.length > 0) {
         <div class="space-y-2">
-          <h3 class="flex items-center gap-1.5 text-[13px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
-            <lucide-icon [img]="icons.receipt" [size]="14" />
-            <span>Offene Rechnungen</span>
-          </h3>
-          <ul class="divide-y divide-[var(--border)] rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
-            @for (inv of stand.openInvoices; track inv.id) {
-              <li class="flex items-center justify-between gap-3 px-4 py-2.5 text-[14px]">
-                <div class="min-w-0">
-                  <p class="truncate font-semibold text-[var(--text)]">{{ inv.invoiceNumber }}</p>
-                  <p class="text-[12px] text-[var(--text-muted)]">
-                    Fällig am {{ formatShortDate(inv.dueDate) }}
-                  </p>
-                </div>
-                <span class="shrink-0 font-semibold text-[var(--warning)] tabular-nums">
-                  {{ formatEur(inv.remainingCents) }}
-                </span>
-              </li>
-            }
-          </ul>
+          <div class="flex items-center justify-between gap-2">
+            <h3 class="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">
+              <lucide-icon [img]="icons.receipt" [size]="14" />
+              <span>Offene Rechnungen</span>
+            </h3>
+            <z-badge variant="warning" class="tabular-nums">
+              {{ stand.openInvoices.length }}
+            </z-badge>
+          </div>
+          <z-card [padded]="false" class="overflow-hidden rounded-lg">
+            <ul class="divide-y divide-[var(--border)]">
+              @for (inv of stand.openInvoices; track inv.id) {
+                <li class="flex items-center justify-between gap-3 px-4 py-2.5 text-[14px]">
+                  <div class="min-w-0">
+                    <p class="truncate font-semibold text-[var(--text)]">{{ inv.invoiceNumber }}</p>
+                    <p class="text-[12px] text-[var(--text-muted)]">
+                      Fällig am {{ formatShortDate(inv.dueDate) }}
+                    </p>
+                  </div>
+                  <z-badge variant="warning" class="shrink-0 font-semibold tabular-nums">
+                    {{ formatEur(inv.remainingCents) }}
+                  </z-badge>
+                </li>
+              }
+            </ul>
+          </z-card>
         </div>
       }
     }
   </div>
+</z-dialog>
+
+<z-dialog
+  [open]="customDialogOpen()"
+  (openChange)="onCustomDialogOpenChange($event)"
+  title="Freie Ausgabe"
+>
+  <form
+    class="space-y-4"
+    data-testid="kiosk-custom-dialog"
+    (submit)="submitCustomEntry($event)"
+    (click)="onStandInteraction()"
+    (pointerdown)="onStandInteraction()"
+    (input)="onStandInteraction()"
+  >
+    @if (selectedUser(); as active) {
+      <p class="text-[13px] text-[var(--text-muted)]">
+        Wird eingetragen für
+        <span class="font-semibold text-[var(--text)]">{{ active.displayName }}</span>
+      </p>
+    }
+
+    <div class="space-y-1.5">
+      <p class="text-[12px] font-medium text-[var(--text-muted)]">Schnellauswahl</p>
+      <div class="flex flex-wrap gap-2">
+        @for (preset of customPresets; track preset) {
+          <button
+            type="button"
+            [attr.data-testid]="'kiosk-custom-preset-' + preset.toLowerCase()"
+            [attr.aria-pressed]="customLabel().trim() === preset"
+            (click)="applyCustomPreset(preset)"
+            class="inline-flex min-h-[36px] items-center rounded-md border px-3 py-1.5 text-[13px] font-medium transition-all active:scale-[0.97] cursor-pointer"
+            [class]="
+              customLabel().trim() === preset
+                ? 'bg-[var(--accent)] text-[var(--accent-foreground)] border-transparent shadow-xs'
+                : 'bg-[var(--surface-muted)] text-[var(--text)] border-[var(--border)] hover:bg-[var(--surface)]'
+            "
+          >
+            {{ preset }}
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="space-y-1.5">
+      <label for="kiosk-custom-label" class="block text-[13px] font-medium text-[var(--text)]">
+        Bezeichnung
+      </label>
+      <input
+        id="kiosk-custom-label"
+        z-input
+        type="text"
+        data-testid="kiosk-custom-label"
+        placeholder="z. B. Chips, Pizza, Snacks"
+        [attr.maxlength]="maxLabelLength"
+        [value]="customLabel()"
+        (input)="onCustomLabelInput($event)"
+      />
+    </div>
+
+    <div class="grid grid-cols-2 gap-3">
+      <div class="space-y-1.5">
+        <label for="kiosk-custom-price" class="block text-[13px] font-medium text-[var(--text)]">
+          Betrag (€)
+        </label>
+        <input
+          id="kiosk-custom-price"
+          z-input
+          type="text"
+          inputmode="decimal"
+          data-testid="kiosk-custom-price"
+          placeholder="z. B. 2,50"
+          [value]="customPriceRaw()"
+          (input)="onCustomPriceInput($event)"
+          class="tabular-nums"
+        />
+      </div>
+
+      <div class="space-y-1.5">
+        <label for="kiosk-custom-qty" class="block text-[13px] font-medium text-[var(--text)]">
+          Anzahl
+        </label>
+        <input
+          id="kiosk-custom-qty"
+          z-input
+          type="number"
+          [attr.min]="minCustomQty"
+          [attr.max]="maxCustomQty"
+          step="1"
+          data-testid="kiosk-custom-qty"
+          [value]="customQtyRaw()"
+          (input)="onCustomQtyInput($event)"
+          class="tabular-nums"
+        />
+      </div>
+    </div>
+
+    @if (customError(); as error) {
+      <z-alert variant="destructive">{{ error }}</z-alert>
+    }
+
+    <div class="flex items-center justify-end gap-2 pt-2">
+      <button
+        z-button
+        variant="outline"
+        type="button"
+        (click)="onCustomDialogOpenChange(false)"
+      >
+        Abbrechen
+      </button>
+      <button
+        z-button
+        type="submit"
+        data-testid="kiosk-custom-submit"
+        [disabled]="customSubmitting()"
+      >
+        {{ customSubmitting() ? 'Speichert…' : 'Eintragen' }}
+      </button>
+    </div>
+  </form>
 </z-dialog>
 
 <z-dialog
@@ -481,12 +630,7 @@
     </div>
 
     @if (pinError(); as error) {
-      <p
-        class="rounded-xl bg-[var(--danger-soft)] px-3 py-2 text-center text-[13px] font-medium text-[var(--danger)]"
-        role="alert"
-      >
-        {{ error }}
-      </p>
+      <z-alert variant="destructive">{{ error }}</z-alert>
     }
 
     <div class="grid grid-cols-3 gap-2.5 max-w-[280px] mx-auto">
@@ -496,7 +640,7 @@
             type="button"
             [attr.data-testid]="'pin-key-' + digit"
             (click)="pressDigit(digit)"
-            class="h-16 rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[22px] font-semibold text-[var(--text)] shadow-sm transition-transform active:scale-95 hover:bg-[var(--surface-muted)] cursor-pointer tabular-nums"
+            class="h-16 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[22px] font-semibold text-[var(--text)] shadow-xs transition-colors active:scale-95 hover:bg-[var(--surface-muted)] cursor-pointer tabular-nums"
           >
             {{ digit }}
           </button>
@@ -506,7 +650,7 @@
       <button
         type="button"
         (click)="clearPin()"
-        class="h-16 rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-[13px] font-semibold text-[var(--text-muted)] transition-transform active:scale-95 hover:text-[var(--text)] cursor-pointer"
+        class="h-16 rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] text-[13px] font-semibold text-[var(--text-muted)] transition-colors active:scale-95 hover:text-[var(--text)] cursor-pointer"
       >
         Löschen
       </button>
@@ -515,7 +659,7 @@
         type="button"
         data-testid="pin-key-0"
         (click)="pressDigit('0')"
-        class="h-16 rounded-2xl border border-[var(--border)] bg-[var(--surface)] text-[22px] font-semibold text-[var(--text)] shadow-sm transition-transform active:scale-95 hover:bg-[var(--surface-muted)] cursor-pointer tabular-nums"
+        class="h-16 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[22px] font-semibold text-[var(--text)] shadow-xs transition-colors active:scale-95 hover:bg-[var(--surface-muted)] cursor-pointer tabular-nums"
       >
         0
       </button>
@@ -525,7 +669,7 @@
         data-testid="pin-backspace"
         aria-label="Letzte Ziffer löschen"
         (click)="pressBackspace()"
-        class="inline-flex h-16 items-center justify-center rounded-2xl border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)] transition-transform active:scale-95 hover:text-[var(--text)] cursor-pointer"
+        class="inline-flex h-16 items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)] transition-colors active:scale-95 hover:text-[var(--text)] cursor-pointer"
       >
         <lucide-icon [img]="icons.delete" [size]="20" />
       </button>

@@ -26,7 +26,6 @@ import {
 import 'chartjs-adapter-date-fns';
 import { de } from 'date-fns/locale';
 import {
-  AlertCircle,
   ChevronLeft,
   Droplets,
   Flame,
@@ -34,13 +33,29 @@ import {
   RefreshCw,
   Thermometer,
 } from 'lucide-angular';
+import { formatDateTime } from '../../core/billing.service';
 import { LoggerService } from '../../core/logger.service';
 import { ThemeService } from '../../core/theme.service';
 import {
+  ZAlertComponent,
   ZBadgeComponent,
   ZButtonComponent,
   ZCardComponent,
+  ZCardContentDirective,
+  ZCardDescriptionDirective,
+  ZCardHeaderDirective,
+  ZCardTitleDirective,
+  ZEmptyComponent,
+  ZPaginationComponent,
   ZSkeletonComponent,
+  type ZTabItem,
+  ZTableBodyDirective,
+  ZTableCellDirective,
+  ZTableDirective,
+  ZTableHeadDirective,
+  ZTableHeaderDirective,
+  ZTableRowDirective,
+  ZTabsComponent,
 } from '../../shared/components';
 
 Chart.register(
@@ -92,12 +107,18 @@ interface TimeframeOption {
   hours: HistoryTimeframeHours;
 }
 
+export const SWITCH_EVENTS_PAGE_SIZE = 10;
+
 export const TIMEFRAME_OPTIONS: readonly TimeframeOption[] = [
   { label: '24h', hours: 24 },
   { label: '3T', hours: 72 },
   { label: '7T', hours: 168 },
   { label: '14T', hours: 336 },
 ];
+
+function isValidTimeframeHours(value: number): value is HistoryTimeframeHours {
+  return value === 24 || value === 72 || value === 168 || value === 336;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -285,10 +306,24 @@ function createHeatingBandsPlugin(options: HeatingBandsPluginOptions): Plugin<'l
   imports: [
     RouterLink,
     LucideAngularModule,
+    ZAlertComponent,
     ZBadgeComponent,
     ZButtonComponent,
     ZCardComponent,
+    ZCardContentDirective,
+    ZCardDescriptionDirective,
+    ZCardHeaderDirective,
+    ZCardTitleDirective,
+    ZEmptyComponent,
+    ZPaginationComponent,
     ZSkeletonComponent,
+    ZTableBodyDirective,
+    ZTableCellDirective,
+    ZTableDirective,
+    ZTableHeadDirective,
+    ZTableHeaderDirective,
+    ZTableRowDirective,
+    ZTabsComponent,
   ],
   template: `
     <section class="space-y-5">
@@ -296,9 +331,9 @@ function createHeatingBandsPlugin(options: HeatingBandsPluginOptions): Plugin<'l
         <div class="space-y-1">
           <a
             routerLink="/dashboard"
-            class="inline-flex items-center gap-1 text-[14px] font-medium text-[var(--accent)] hover:underline"
+            class="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--text-muted)] transition-colors hover:text-[var(--text)]"
           >
-            <lucide-icon [img]="chevronLeftIcon" [size]="16" />
+            <lucide-icon [img]="chevronLeftIcon" [size]="15" />
             Zurück
           </a>
           <h1 class="text-[28px] font-bold tracking-tight text-[var(--text)] leading-tight">
@@ -306,28 +341,13 @@ function createHeatingBandsPlugin(options: HeatingBandsPluginOptions): Plugin<'l
           </h1>
         </div>
 
-        <!-- Apple-style segmented timeframe control -->
-        <div
-          role="group"
+        <z-tabs
           aria-label="Zeitraum wählen"
-          class="inline-flex w-full sm:w-auto rounded-2xl bg-[var(--surface-muted)] p-1 border border-[var(--border)]"
-        >
-          @for (option of timeframeOptions; track option.hours) {
-            <button
-              [attr.data-testid]="'timeframe-' + option.hours"
-              type="button"
-              [attr.aria-pressed]="selectedHours() === option.hours"
-              (click)="selectTimeframe(option.hours)"
-              class="flex-1 sm:flex-none min-h-[36px] rounded-xl px-3.5 text-[13px] font-semibold transition-all cursor-pointer tabular-nums"
-              [class.bg-[var(--surface)]]="selectedHours() === option.hours"
-              [class.text-[var(--text)]]="selectedHours() === option.hours"
-              [class.shadow-sm]="selectedHours() === option.hours"
-              [class.text-[var(--text-muted)]]="selectedHours() !== option.hours"
-            >
-              {{ option.label }}
-            </button>
-          }
-        </div>
+          class="w-full sm:w-auto sm:min-w-[240px]"
+          [items]="timeframeTabs"
+          [value]="selectedHoursTab()"
+          (valueChange)="onTimeframeTabChange($event)"
+        />
       </header>
 
       <!-- KPI Summary Row -->
@@ -377,21 +397,20 @@ function createHeatingBandsPlugin(options: HeatingBandsPluginOptions): Plugin<'l
       </div>
 
       <!-- Chart Card -->
-      <z-card class="space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
+      <z-card [padded]="false">
+        <div
+          z-card-header
+          class="flex-row flex-wrap items-center justify-between gap-3 space-y-0"
+        >
           <div class="flex flex-wrap items-center gap-2">
             <button
+              z-button
               data-testid="humidity-toggle"
               type="button"
+              size="sm"
+              [variant]="showHumidity() ? 'default' : 'outline'"
               [attr.aria-pressed]="showHumidity()"
               (click)="toggleHumidity()"
-              class="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium transition-colors cursor-pointer"
-              [class.border-[var(--accent)]]="showHumidity()"
-              [class.bg-[var(--accent-soft)]]="showHumidity()"
-              [class.text-[var(--accent)]]="showHumidity()"
-              [class.border-[var(--border)]]="!showHumidity()"
-              [class.bg-transparent]="!showHumidity()"
-              [class.text-[var(--text-muted)]]="!showHumidity()"
             >
               <lucide-icon
                 [img]="showHumidity() ? dropletsIcon : thermometerIcon"
@@ -413,59 +432,104 @@ function createHeatingBandsPlugin(options: HeatingBandsPluginOptions): Plugin<'l
           }
         </div>
 
-        @if (loading()) {
-          <div class="space-y-3 py-2">
-            <z-skeleton class="h-[260px] w-full rounded-2xl" />
-          </div>
-        } @else if (errorMessage(); as error) {
-          <div
-            data-testid="history-error"
-            role="alert"
-            class="flex flex-col items-center justify-center gap-3 py-12 text-center"
-          >
-            <div
-              class="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--danger-soft)] text-[var(--danger)]"
-            >
-              <lucide-icon [img]="alertIcon" [size]="24" />
+        <div z-card-content>
+          @if (loading()) {
+            <div class="py-2">
+              <z-skeleton class="h-[260px] w-full rounded-lg" />
             </div>
-            <p class="max-w-sm text-[14px] text-[var(--text)]">{{ error }}</p>
-            <button
-              z-button
-              data-testid="history-retry"
-              type="button"
-              variant="secondary"
-              size="sm"
-              (click)="retry()"
-            >
-              <lucide-icon [img]="refreshIcon" [size]="14" />
-              Erneut versuchen
-            </button>
-          </div>
-        } @else if (isEmpty()) {
-          <div
-            data-testid="history-empty"
-            class="flex flex-col items-center justify-center gap-2 py-14 text-center"
-          >
-            <div
-              class="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--surface-muted)] text-[var(--text-muted)]"
-            >
-              <lucide-icon [img]="thermometerIcon" [size]="24" />
+          } @else if (errorMessage(); as error) {
+            <z-alert data-testid="history-error" variant="destructive" title="Fehler beim Laden">
+              <div class="mt-2 flex flex-wrap items-center justify-between gap-3">
+                <span>{{ error }}</span>
+                <button
+                  z-button
+                  data-testid="history-retry"
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  (click)="retry()"
+                >
+                  <lucide-icon [img]="refreshIcon" [size]="14" />
+                  Erneut versuchen
+                </button>
+              </div>
+            </z-alert>
+          } @else if (isEmpty()) {
+            <z-empty
+              data-testid="history-empty"
+              title="Noch keine Messwerte"
+              description="Für den gewählten Zeitraum wurden bislang keine Klimadaten aufgezeichnet."
+            />
+          } @else {
+            <div class="relative h-[280px] sm:h-[320px] w-full">
+              <canvas
+                #historyCanvas
+                aria-label="Temperatur- und Heizungsverlauf"
+                class="h-full w-full"
+              ></canvas>
             </div>
-            <p class="text-[15px] font-semibold text-[var(--text)]">Noch keine Messwerte</p>
-            <p class="max-w-xs text-[13px] text-[var(--text-muted)]">
-              Für den gewählten Zeitraum wurden bislang keine Klimadaten aufgezeichnet.
-            </p>
-          </div>
-        } @else {
-          <div class="relative h-[280px] sm:h-[320px] w-full">
-            <canvas
-              #historyCanvas
-              aria-label="Temperatur- und Heizungsverlauf"
-              class="h-full w-full"
-            ></canvas>
-          </div>
-        }
+          }
+        </div>
       </z-card>
+
+      <!-- Switch / Event History Card -->
+      @if (!loading() && !errorMessage() && data() !== null) {
+        <z-card [padded]="false" data-testid="switch-events-card" class="overflow-hidden">
+          <div z-card-header class="flex-row items-center justify-between gap-2 space-y-0">
+            <div class="space-y-1">
+              <h2 z-card-title>Schaltvorgänge</h2>
+              <p z-card-description>Heizungs-Relais im gewählten Zeitraum</p>
+            </div>
+            <z-badge variant="secondary" class="tabular-nums">
+              {{ sortedSwitches().length }}
+            </z-badge>
+          </div>
+
+          @if (sortedSwitches().length === 0) {
+            <div z-card-content>
+              <z-empty
+                title="Keine Schaltvorgänge"
+                description="Im gewählten Zeitraum wurden keine Schaltvorgänge aufgezeichnet."
+              />
+            </div>
+          } @else {
+            <div class="overflow-x-auto">
+              <table z-table data-testid="switch-events-table">
+                <thead z-table-header>
+                  <tr z-table-row class="hover:bg-transparent">
+                    <th z-table-head>Zeitpunkt</th>
+                    <th z-table-head class="text-right">Status</th>
+                  </tr>
+                </thead>
+                <tbody z-table-body>
+                  @for (event of paginatedSwitches(); track event.recordedAt + '-' + $index) {
+                    <tr z-table-row>
+                      <td z-table-cell class="text-[13px] text-[var(--text)] tabular-nums">
+                        {{ formatDateTime(event.recordedAt) }}
+                      </td>
+                      <td z-table-cell class="text-right">
+                        <z-badge [variant]="event.isOn ? 'success' : 'secondary'">
+                          {{ event.isOn ? 'Eingeschaltet' : 'Ausgeschaltet' }}
+                        </z-badge>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+
+            <div class="px-5 pb-4">
+              <z-pagination
+                data-testid="switch-events-pagination"
+                [totalItems]="sortedSwitches().length"
+                [pageSize]="eventsPageSize"
+                [(page)]="eventsPage"
+                itemLabel="Ereignisse"
+              />
+            </div>
+          }
+        </z-card>
+      }
     </section>
   `,
 })
@@ -481,23 +545,43 @@ export class HistoryComponent implements AfterViewInit {
   private viewReady = false;
   private requestSeq = 0;
 
-  protected readonly timeframeOptions = TIMEFRAME_OPTIONS;
+  protected readonly timeframeTabs: ZTabItem[] = TIMEFRAME_OPTIONS.map((option) => ({
+    value: String(option.hours),
+    label: option.label,
+  }));
+  protected readonly eventsPageSize = SWITCH_EVENTS_PAGE_SIZE;
+  protected readonly formatDateTime = formatDateTime;
+
   protected readonly chevronLeftIcon = ChevronLeft;
   protected readonly thermometerIcon = Thermometer;
   protected readonly dropletsIcon = Droplets;
   protected readonly flameIcon = Flame;
-  protected readonly alertIcon = AlertCircle;
   protected readonly refreshIcon = RefreshCw;
 
   protected readonly selectedHours = signal<HistoryTimeframeHours>(24);
+  protected readonly selectedHoursTab = computed(() => String(this.selectedHours()));
   protected readonly showHumidity = signal(false);
   protected readonly loading = signal(false);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly data = signal<HistoryResponseDTO | null>(null);
+  protected readonly eventsPage = signal(1);
 
   protected readonly isEmpty = computed(() => {
     const current = this.data();
     return current !== null && current.climate.length === 0;
+  });
+
+  protected readonly sortedSwitches = computed<HistorySwitchPoint[]>(() => {
+    const switches = this.data()?.switches ?? [];
+    return [...switches].sort((a, b) => Date.parse(b.recordedAt) - Date.parse(a.recordedAt));
+  });
+
+  protected readonly paginatedSwitches = computed<HistorySwitchPoint[]>(() => {
+    const list = this.sortedSwitches();
+    const totalPages = Math.max(1, Math.ceil(list.length / SWITCH_EVENTS_PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, this.eventsPage()), totalPages);
+    const start = (safePage - 1) * SWITCH_EVENTS_PAGE_SIZE;
+    return list.slice(start, start + SWITCH_EVENTS_PAGE_SIZE);
   });
 
   protected readonly stats = computed<HistoryStats>(() => {
@@ -555,11 +639,20 @@ export class HistoryComponent implements AfterViewInit {
     }
   }
 
+  protected onTimeframeTabChange(raw: string): void {
+    const parsed = Number.parseInt(raw, 10);
+    if (!isValidTimeframeHours(parsed)) {
+      return;
+    }
+    this.selectTimeframe(parsed);
+  }
+
   protected selectTimeframe(hours: HistoryTimeframeHours): void {
     if (this.selectedHours() === hours && !this.errorMessage()) {
       return;
     }
     this.selectedHours.set(hours);
+    this.eventsPage.set(1);
     this.loadHistory(hours);
   }
 
@@ -589,6 +682,7 @@ export class HistoryComponent implements AfterViewInit {
           return;
         }
         this.data.set(raw);
+        this.eventsPage.set(1);
         this.loading.set(false);
       },
       error: (err: unknown) => {
@@ -640,18 +734,18 @@ export class HistoryComponent implements AfterViewInit {
     const styles = getComputedStyle(document.documentElement);
     const isDark = this.theme.isDark();
     const tempColor =
-      styles.getPropertyValue('--danger').trim() || (isDark ? '#ff453a' : '#ff3b30');
+      styles.getPropertyValue('--danger').trim() || (isDark ? '#ef4444' : '#dc2626');
     const humidityColor =
-      styles.getPropertyValue('--accent').trim() || (isDark ? '#0a84ff' : '#007aff');
+      styles.getPropertyValue('--accent').trim() || (isDark ? '#fafafa' : '#18181b');
     const textMuted =
-      styles.getPropertyValue('--text-muted').trim() || (isDark ? '#98989d' : '#6e6e73');
+      styles.getPropertyValue('--text-muted').trim() || (isDark ? '#a1a1aa' : '#71717a');
     const borderColor =
-      styles.getPropertyValue('--border').trim() ||
-      (isDark ? 'rgba(235, 235, 245, 0.14)' : 'rgba(60, 60, 67, 0.14)');
-    const tooltipBg = isDark ? 'rgba(28, 28, 30, 0.94)' : 'rgba(255, 255, 255, 0.96)';
+      styles.getPropertyValue('--border').trim() || (isDark ? '#27272a' : '#e4e4e7');
+    const tooltipBg =
+      styles.getPropertyValue('--surface').trim() || (isDark ? '#111113' : '#ffffff');
     const tooltipText =
-      styles.getPropertyValue('--text').trim() || (isDark ? '#f5f5f7' : '#1c1c1e');
-    const heatingBandColor = isDark ? 'rgba(255, 159, 10, 0.18)' : 'rgba(255, 149, 0, 0.14)';
+      styles.getPropertyValue('--text').trim() || (isDark ? '#fafafa' : '#09090b');
+    const heatingBandColor = isDark ? 'rgba(245, 158, 11, 0.16)' : 'rgba(217, 119, 6, 0.12)';
 
     const windowEndMs = this.resolveWindowEnd(response);
     const windowStartMs = windowEndMs - response.hours * 3_600_000;
@@ -680,10 +774,10 @@ export class HistoryComponent implements AfterViewInit {
         label: 'Temperatur (°C)',
         data: tempPoints,
         borderColor: tempColor,
-        backgroundColor: isDark ? 'rgba(255, 69, 58, 0.12)' : 'rgba(255, 59, 48, 0.08)',
+        backgroundColor: isDark ? 'rgba(239, 68, 68, 0.12)' : 'rgba(220, 38, 38, 0.08)',
         yAxisID: 'y',
         tension: 0.32,
-        borderWidth: 2.5,
+        borderWidth: 2.25,
         pointRadius: 0,
         pointHoverRadius: 5,
         spanGaps: true,
@@ -741,7 +835,7 @@ export class HistoryComponent implements AfterViewInit {
             borderColor,
             borderWidth: 1,
             padding: 10,
-            cornerRadius: 12,
+            cornerRadius: 8,
             callbacks: {
               label(context) {
                 const value = context.parsed.y;

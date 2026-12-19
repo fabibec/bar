@@ -31,6 +31,11 @@ export class ZAvatarComponent {
     return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
   });
 
+  protected readonly hasCustomColor = computed(() => {
+    const candidate = this.color();
+    return Boolean(candidate && SAFE_HEX_COLOR.test(candidate));
+  });
+
   protected readonly safeColor = computed(() => {
     const candidate = this.color();
     if (candidate && SAFE_HEX_COLOR.test(candidate)) {
@@ -41,7 +46,8 @@ export class ZAvatarComponent {
 
   protected readonly computedClass = computed(() =>
     cn(
-      'inline-flex shrink-0 items-center justify-center rounded-full font-semibold text-white select-none shadow-sm',
+      'inline-flex shrink-0 items-center justify-center rounded-full font-semibold select-none shadow-xs',
+      this.hasCustomColor() ? 'text-white' : 'text-[var(--accent-foreground)]',
       this.size() === 'sm' && 'h-8 w-8 text-[12px]',
       this.size() === 'md' && 'h-10 w-10 text-[14px]',
       this.size() === 'lg' && 'h-14 w-14 text-[18px]',

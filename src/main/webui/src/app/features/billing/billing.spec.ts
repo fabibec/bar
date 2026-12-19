@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { UserDto } from '../../core/api.models';
 import type {
   BalanceDto,
@@ -61,8 +61,9 @@ const OUTBOX: EmailOutboxDto[] = [
     invoiceId: 20,
     recipientEmail: 'bob@example.test',
     subject: 'Rechnung BAR-2026-0020',
-    htmlBody: '<html><body><script>window.evil=1</script><p>Hallo Bob</p></body></html>',
-    textBody: 'Hallo Bob',
+    htmlBody:
+      '<!DOCTYPE html><html><head><style>.invoice-card{color:#18181b;}</style></head><body><script>window.evil=1</script><div class="invoice-card"><p>Hallo Bob</p></div></body></html>',
+    textBody: 'Hallo Bob — Rechnung BAR-2026-0020',
     status: 'SENT',
     errorMessage: null,
     createdAt: '2026-04-15T10:00:00Z',
@@ -189,29 +190,98 @@ describe('BillingComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('übersteigt');
   });
 
-  it('previews outbox HTML inside an iframe with sandbox=""', async () => {
+  it('previews outbox HTML inside an iframe with sandbox="" without Angular sanitizer warnings', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const fixture = TestBed.createComponent(BillingComponent);
+      fixture.detectChanges();
+      await flushInitial(httpMock, fixture);
+
+      const tabButtons = Array.from(
+        fixture.nativeElement.querySelectorAll('[role="tab"]'),
+      ) as HTMLButtonElement[];
+      tabButtons[2].click();
+      fixture.detectChanges();
+
+      const outboxBtn = fixture.nativeElement.querySelector(
+        '[data-testid="outbox-row-5"]',
+      ) as HTMLElement;
+      outboxBtn.click();
+      fixture.detectChanges();
+      await settle(fixture);
+
+      const iframe = fixture.nativeElement.querySelector(
+        '[data-testid="outbox-preview-iframe"]',
+      ) as HTMLIFrameElement | null;
+      expect(iframe).not.toBeNull();
+      expect(iframe?.getAttribute('sandbox')).toBe('');
+      expect(iframe?.srcdoc).toContain('<style>.invoice-card{color:#18181b;}</style>');
+      expect(iframe?.srcdoc).toContain('Hallo Bob');
+      expect(iframe?.srcdoc).not.toContain('unsafe:');
+
+      const sanitizeWarnings = warnSpy.mock.calls.filter((args) =>
+        args.some((arg) => String(arg).includes('sanitizing HTML')),
+      );
+      expect(sanitizeWarnings).toHaveLength(0);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it('toggles between Vorschau and Nur Text in outbox preview and resets on reopen', async () => {
     const fixture = TestBed.createComponent(BillingComponent);
     fixture.detectChanges();
     await flushInitial(httpMock, fixture);
 
-    const tabButtons = Array.from(
-      fixture.nativeElement.querySelectorAll('[role="tab"]'),
+    const el = fixture.nativeElement as HTMLElement;
+    const mainTabs = Array.from(el.querySelectorAll('[role="tab"]')) as HTMLButtonElement[];
+    mainTabs[2].click();
+    fixture.detectChanges();
+
+    const outboxRow = el.querySelector('[data-testid="outbox-row-5"]') as HTMLElement;
+    outboxRow.click();
+    fixture.detectChanges();
+    await settle(fixture);
+
+    expect(el.querySelector('[data-testid="outbox-preview-iframe"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="outbox-preview-text"]')).toBeNull();
+
+    const previewTabs = Array.from(
+      el.querySelectorAll('[data-testid="outbox-preview-tabs"] [role="tab"]'),
     ) as HTMLButtonElement[];
-    tabButtons[2].click();
+    expect(previewTabs).toHaveLength(2);
+    expect(previewTabs[0].textContent?.trim()).toBe('Vorschau');
+    expect(previewTabs[1].textContent?.trim()).toBe('Nur Text');
+
+    previewTabs[1].click();
     fixture.detectChanges();
 
-    const outboxBtn = fixture.nativeElement.querySelector(
-      '[data-testid="outbox-row-5"]',
-    ) as HTMLButtonElement;
-    outboxBtn.click();
-    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="outbox-preview-iframe"]')).toBeNull();
+    const textPreview = el.querySelector('[data-testid="outbox-preview-text"]') as HTMLElement;
+    expect(textPreview).not.toBeNull();
+    expect(textPreview.textContent).toContain('Hallo Bob — Rechnung BAR-2026-0020');
 
-    const iframe = fixture.nativeElement.querySelector(
+    previewTabs[0].click();
+    fixture.detectChanges();
+    await settle(fixture);
+
+    const restoredIframe = el.querySelector(
       '[data-testid="outbox-preview-iframe"]',
     ) as HTMLIFrameElement | null;
-    expect(iframe).not.toBeNull();
-    expect(iframe?.getAttribute('sandbox')).toBe('');
-    expect(iframe?.getAttribute('srcdoc')).toContain('Hallo Bob');
+    expect(restoredIframe).not.toBeNull();
+    expect(restoredIframe?.getAttribute('sandbox')).toBe('');
+    expect(restoredIframe?.srcdoc).toContain('Hallo Bob');
+
+    // Switch back to text, then reopen outbox item -> must reset to HTML preview
+    previewTabs[1].click();
+    fixture.detectChanges();
+    expect(el.querySelector('[data-testid="outbox-preview-text"]')).not.toBeNull();
+
+    outboxRow.click();
+    fixture.detectChanges();
+    await settle(fixture);
+    expect(el.querySelector('[data-testid="outbox-preview-iframe"]')).not.toBeNull();
+    expect(el.querySelector('[data-testid="outbox-preview-text"]')).toBeNull();
   });
 
   it('filters balances by displayName case-insensitively and clears search', async () => {
@@ -298,5 +368,187 @@ describe('BillingComponent', () => {
 
     const runBtn = el.querySelector('[data-testid="open-run-invoices-btn"]') as HTMLButtonElement;
     expect(runBtn.disabled).toBe(true);
+  });
+
+  it('uses block labels in invoice run dialog and scrollbar-none on invoice filter strip', async () => {
+    const fixture = TestBed.createComponent(BillingComponent);
+    fixture.detectChanges();
+    await flushInitial(httpMock, fixture);
+
+    const el = fixture.nativeElement as HTMLElement;
+    const openRunBtn = el.querySelector(
+      '[data-testid="open-run-invoices-btn"]',
+    ) as HTMLButtonElement;
+    openRunBtn.click();
+    fixture.detectChanges();
+
+    const noteLabel = el.querySelector('label[for="run-note"]') as HTMLLabelElement | null;
+    expect(noteLabel).not.toBeNull();
+    expect(noteLabel?.className).toContain('block');
+
+    const tabButtons = Array.from(el.querySelectorAll('[role="tab"]')) as HTMLButtonElement[];
+    tabButtons[1].click();
+    fixture.detectChanges();
+
+    const filterStrip = el.querySelector(
+      '[data-testid="invoice-filter-strip"]',
+    ) as HTMLElement | null;
+    expect(filterStrip).not.toBeNull();
+    expect(filterStrip?.className).toContain('scrollbar-none');
+    expect(filterStrip?.innerHTML).not.toContain('text-white');
+  });
+
+  it('paginates Salden (10 per page) and resets to page 1 when search changes', async () => {
+    const fixture = TestBed.createComponent(BillingComponent);
+    fixture.detectChanges();
+
+    const manyUsers: UserDto[] = Array.from({ length: 13 }, (_, idx) => ({
+      id: idx + 1,
+      username: `member${idx + 1}`,
+      displayName: `Mitglied ${String(idx + 1).padStart(2, '0')}`,
+      email: `member${idx + 1}@example.test`,
+      avatarColor: '#18181b',
+      active: true,
+      roles: ['member'],
+      createdAt: '2026-01-01T00:00:00Z',
+    }));
+    const manyBalances: BalanceDto[] = manyUsers.map((u, idx) => ({
+      userId: u.id,
+      openEntriesCents: (13 - idx) * 100,
+      openEntriesCount: 1,
+      openInvoicesCents: 0,
+      openInvoicesCount: 0,
+      totalDueCents: (13 - idx) * 100,
+    }));
+
+    httpMock.expectOne('/api/balances').flush(manyBalances);
+    httpMock.expectOne('/api/users').flush(manyUsers);
+    httpMock.expectOne('/api/invoices').flush(INVOICES);
+    httpMock.expectOne('/api/outbox?limit=100').flush(OUTBOX);
+    await settle(fixture);
+
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain('Mitglied 01');
+    expect(el.textContent).toContain('Mitglied 10');
+    expect(el.textContent).not.toContain('Mitglied 11');
+    expect(
+      el.querySelector('[data-testid="balances-pagination"] [data-testid="pagination-status"]')
+        ?.textContent,
+    ).toContain('1–10 von 13 Einträge');
+
+    const nextBtn = el.querySelector(
+      '[data-testid="balances-pagination"] [data-testid="pagination-next"]',
+    ) as HTMLButtonElement;
+    nextBtn.click();
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('Mitglied 11');
+    expect(el.textContent).toContain('Mitglied 13');
+    expect(el.textContent).not.toContain('Mitglied 01');
+
+    const searchInput = el.querySelector(
+      '[data-testid="balance-search-input"]',
+    ) as HTMLInputElement;
+    searchInput.value = 'Mitglied 01';
+    searchInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('Mitglied 01');
+    expect(el.textContent).not.toContain('Mitglied 11');
+  });
+
+  it('paginates Rechnungen (10 per page) and resets to page 1 when filter changes', async () => {
+    const fixture = TestBed.createComponent(BillingComponent);
+    fixture.detectChanges();
+
+    const manyInvoices: InvoiceSummaryDto[] = Array.from({ length: 14 }, (_, idx) => ({
+      ...INVOICES[0],
+      id: idx + 1,
+      invoiceNumber: `BAR-2026-${String(idx + 1).padStart(4, '0')}`,
+      status: idx < 12 ? 'OPEN' : 'PAID',
+      remainingCents: idx < 12 ? 800 : 0,
+      paidCents: idx < 12 ? 200 : 1000,
+    }));
+
+    httpMock.expectOne('/api/balances').flush(BALANCES);
+    httpMock.expectOne('/api/users').flush(USERS);
+    httpMock.expectOne('/api/invoices').flush(manyInvoices);
+    httpMock.expectOne('/api/outbox?limit=100').flush(OUTBOX);
+    await settle(fixture);
+
+    const el = fixture.nativeElement as HTMLElement;
+    const tabs = Array.from(el.querySelectorAll('[role="tab"]')) as HTMLButtonElement[];
+    tabs[1].click();
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('BAR-2026-0001');
+    expect(el.textContent).toContain('BAR-2026-0010');
+    expect(el.textContent).not.toContain('BAR-2026-0011');
+    expect(
+      el.querySelector('[data-testid="invoices-pagination"] [data-testid="pagination-status"]')
+        ?.textContent,
+    ).toContain('1–10 von 14 Rechnungen');
+
+    const nextBtn = el.querySelector(
+      '[data-testid="invoices-pagination"] [data-testid="pagination-next"]',
+    ) as HTMLButtonElement;
+    nextBtn.click();
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('BAR-2026-0011');
+    expect(el.textContent).toContain('BAR-2026-0014');
+    expect(el.textContent).not.toContain('BAR-2026-0001');
+
+    const filterBtns = Array.from(
+      el.querySelectorAll('[data-testid="invoice-filter-strip"] button'),
+    ) as HTMLButtonElement[];
+    const paidFilterBtn = filterBtns.find((btn) => btn.textContent?.trim() === 'Bezahlt');
+    expect(paidFilterBtn).toBeDefined();
+    paidFilterBtn?.click();
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('BAR-2026-0013');
+    expect(el.textContent).toContain('BAR-2026-0014');
+    expect(el.textContent).not.toContain('BAR-2026-0001');
+  });
+
+  it('paginates Postfach emails (10 per page)', async () => {
+    const fixture = TestBed.createComponent(BillingComponent);
+    fixture.detectChanges();
+
+    const manyOutbox: EmailOutboxDto[] = Array.from({ length: 12 }, (_, idx) => ({
+      ...OUTBOX[0],
+      id: idx + 1,
+      subject: `Rechnung Mail #${String(idx + 1).padStart(2, '0')}`,
+    }));
+
+    httpMock.expectOne('/api/balances').flush(BALANCES);
+    httpMock.expectOne('/api/users').flush(USERS);
+    httpMock.expectOne('/api/invoices').flush(INVOICES);
+    httpMock.expectOne('/api/outbox?limit=100').flush(manyOutbox);
+    await settle(fixture);
+
+    const el = fixture.nativeElement as HTMLElement;
+    const tabs = Array.from(el.querySelectorAll('[role="tab"]')) as HTMLButtonElement[];
+    tabs[2].click();
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('Rechnung Mail #01');
+    expect(el.textContent).toContain('Rechnung Mail #10');
+    expect(el.textContent).not.toContain('Rechnung Mail #11');
+    expect(
+      el.querySelector('[data-testid="outbox-pagination"] [data-testid="pagination-status"]')
+        ?.textContent,
+    ).toContain('1–10 von 12 E-Mails');
+
+    const nextBtn = el.querySelector(
+      '[data-testid="outbox-pagination"] [data-testid="pagination-next"]',
+    ) as HTMLButtonElement;
+    nextBtn.click();
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('Rechnung Mail #11');
+    expect(el.textContent).toContain('Rechnung Mail #12');
+    expect(el.textContent).not.toContain('Rechnung Mail #01');
   });
 });

@@ -64,6 +64,11 @@ public final class DrinkEntryValidation {
             "customLabel and customPriceCents are not allowed when drinkId is set");
       }
     } else {
+      if (quantity < 0) {
+        throw AppException.badRequest(
+            "negative_custom_entry_not_allowed",
+            "Freie Ausgaben müssen eine positive Anzahl haben");
+      }
       customLabel = validateCustomLabel(request.customLabel());
       customPriceCents = CatalogValidation.validatePriceCents(request.customPriceCents());
     }

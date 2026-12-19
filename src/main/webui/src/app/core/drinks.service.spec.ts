@@ -1,17 +1,19 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { Beer, Coffee, CupSoda, Flame, GlassWater, Martini, Wine } from 'lucide-angular';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  buildFavoriteDrinks,
+  buildOpenDrinkCounts,
   type CatalogResponseDto,
+  type DrinkDto,
   type DrinkEntryDto,
   DrinksService,
   formatEur,
   formatShortDate,
+  type GroupedOpenDrinkDto,
   type MemberStandDto,
   parseEurToCents,
-  resolveDrinkIcon,
   type VerifyPinResponseDto,
 } from './drinks.service';
 
@@ -91,7 +93,7 @@ describe('DrinksService', () => {
     expect(req.request.method).toBe('GET');
     expect(req.request.params.get('includeInactive')).toBe('true');
 
-    const payload: CatalogResponseDto = { categories: [], drinks: [] };
+    const payload: CatalogResponseDto = { categories: [], drinks: [], popularDrinkIds: [] };
     req.flush(payload);
     expect(result).toEqual(payload);
   });
@@ -250,7 +252,10 @@ describe('DrinksService', () => {
       openInvoicesCents: 1200,
       openInvoicesCount: 1,
       totalDueCents: 1800,
-      groupedOpenDrinks: [{ label: 'Helles', quantity: 3, unitPriceCents: 200, totalCents: 600 }],
+      favoriteDrinkIds: [10],
+      groupedOpenDrinks: [
+        { drinkId: 10, label: 'Helles', quantity: 3, unitPriceCents: 200, totalCents: 600 },
+      ],
       recentOpenEntries: [
         {
           id: 99,
@@ -277,43 +282,172 @@ describe('DrinksService', () => {
   });
 });
 
-describe('resolveDrinkIcon', () => {
-  it('maps Material and alias slugs to crisp Lucide icons', () => {
-    expect(resolveDrinkIcon('sports_bar')).toEqual({ lucideIcon: Beer, emoji: null });
-    expect(resolveDrinkIcon('beer')).toEqual({ lucideIcon: Beer, emoji: null });
-    expect(resolveDrinkIcon('SPORTS_BAR')).toEqual({ lucideIcon: Beer, emoji: null });
-    expect(resolveDrinkIcon('  local_drink  ')).toEqual({ lucideIcon: CupSoda, emoji: null });
-    expect(resolveDrinkIcon('cup_soda')).toEqual({ lucideIcon: CupSoda, emoji: null });
-    expect(resolveDrinkIcon('water_drop')).toEqual({ lucideIcon: GlassWater, emoji: null });
-    expect(resolveDrinkIcon('glass_water')).toEqual({ lucideIcon: GlassWater, emoji: null });
-    expect(resolveDrinkIcon('local_bar')).toEqual({ lucideIcon: Martini, emoji: null });
-    expect(resolveDrinkIcon('martini')).toEqual({ lucideIcon: Martini, emoji: null });
-    expect(resolveDrinkIcon('wine_bar')).toEqual({ lucideIcon: Wine, emoji: null });
-    expect(resolveDrinkIcon('wine')).toEqual({ lucideIcon: Wine, emoji: null });
-    expect(resolveDrinkIcon('liquor')).toEqual({ lucideIcon: Flame, emoji: null });
-    expect(resolveDrinkIcon('flame')).toEqual({ lucideIcon: Flame, emoji: null });
-    expect(resolveDrinkIcon('coffee')).toEqual({ lucideIcon: Coffee, emoji: null });
+describe('buildFavoriteDrinks', () => {
+  const sampleDrinks: DrinkDto[] = [
+    {
+      id: 1,
+      categoryId: 10,
+      name: 'Pils',
+      priceCents: 250,
+      icon: null,
+      active: true,
+      sortOrder: 2,
+    },
+    {
+      id: 2,
+      categoryId: 10,
+      name: 'Helles',
+      priceCents: 250,
+      icon: null,
+      active: true,
+      sortOrder: 1,
+    },
+    {
+      id: 3,
+      categoryId: 20,
+      name: 'Spezi',
+      priceCents: 180,
+      icon: null,
+      active: true,
+      sortOrder: 3,
+    },
+    {
+      id: 4,
+      categoryId: 20,
+      name: 'Wasser',
+      priceCents: 150,
+      icon: null,
+      active: true,
+      sortOrder: 4,
+    },
+    {
+      id: 5,
+      categoryId: 30,
+      name: 'Gin Tonic',
+      priceCents: 550,
+      icon: null,
+      active: true,
+      sortOrder: 5,
+    },
+    {
+      id: 6,
+      categoryId: 30,
+      name: 'Apfelschorle',
+      priceCents: 200,
+      icon: null,
+      active: true,
+      sortOrder: 5,
+    },
+    {
+      id: 7,
+      categoryId: 40,
+      name: 'Jägermeister',
+      priceCents: 200,
+      icon: null,
+      active: true,
+      sortOrder: 6,
+    },
+    {
+      id: 8,
+      categoryId: 10,
+      name: 'Archiviert',
+      priceCents: 200,
+      icon: null,
+      active: false,
+      sortOrder: 0,
+    },
+  ];
+
+  it('orders personal favorites, then popular drinks, then remaining active drinks by sortOrder and name up to maxCount', () => {
+    const result = buildFavoriteDrinks(sampleDrinks, [7, 3, 7, 8, 999], [3, 5, 8, 1]);
+    expect(result.map((d) => d.id)).toEqual([7, 3, 5, 1, 2, 4]);
   });
 
-  it('passes short non-ASCII emojis through unchanged', () => {
-    expect(resolveDrinkIcon('🍺')).toEqual({ lucideIcon: null, emoji: '🍺' });
-    expect(resolveDrinkIcon('  🥤  ')).toEqual({ lucideIcon: null, emoji: '🥤' });
-    expect(resolveDrinkIcon('🍸')).toEqual({ lucideIcon: null, emoji: '🍸' });
+  it('falls back to catalog order (sortOrder, name) when favorites and popular IDs are undefined', () => {
+    const result = buildFavoriteDrinks(sampleDrinks, undefined, undefined);
+    expect(result.map((d) => d.id)).toEqual([2, 1, 3, 4, 6, 5]);
   });
 
-  it('falls back to Beer for unknown ASCII slugs, punctuation, and injection payloads', () => {
-    expect(resolveDrinkIcon('unknown_icon')).toEqual({ lucideIcon: Beer, emoji: null });
-    expect(resolveDrinkIcon('custom-slug-123')).toEqual({ lucideIcon: Beer, emoji: null });
-    expect(resolveDrinkIcon('<script>')).toEqual({ lucideIcon: Beer, emoji: null });
-    expect(resolveDrinkIcon('---')).toEqual({ lucideIcon: Beer, emoji: null });
-    expect(resolveDrinkIcon('🍺🍺🍺🍺🍺')).toEqual({ lucideIcon: Beer, emoji: null });
+  it('respects custom maxCount and clamps safely when catalog is smaller or maxCount <= 0', () => {
+    const two = buildFavoriteDrinks(sampleDrinks, [5, 7, 1], [2], 2);
+    expect(two.map((d) => d.id)).toEqual([5, 7]);
+
+    const smallCatalog = sampleDrinks.slice(0, 2);
+    expect(buildFavoriteDrinks(smallCatalog, undefined, undefined, 6).map((d) => d.id)).toEqual([
+      2, 1,
+    ]);
+
+    expect(buildFavoriteDrinks(sampleDrinks, [1], [2], 0)).toEqual([]);
+    expect(buildFavoriteDrinks(sampleDrinks, [1], [2], -3)).toEqual([]);
+  });
+});
+
+describe('buildOpenDrinkCounts', () => {
+  const drinks: DrinkDto[] = [
+    {
+      id: 100,
+      categoryId: 10,
+      name: 'Helles',
+      priceCents: 250,
+      icon: null,
+      active: true,
+      sortOrder: 1,
+    },
+    {
+      id: 101,
+      categoryId: 20,
+      name: 'Spezi',
+      priceCents: 180,
+      icon: null,
+      active: true,
+      sortOrder: 2,
+    },
+    {
+      id: 102,
+      categoryId: 10,
+      name: 'Alt',
+      priceCents: 250,
+      icon: null,
+      active: false,
+      sortOrder: 3,
+    },
+  ];
+
+  it('matches by drinkId when present and sums multiple rows', () => {
+    const grouped: GroupedOpenDrinkDto[] = [
+      { drinkId: 100, label: 'Helles (alt)', quantity: 2, unitPriceCents: 200, totalCents: 400 },
+      { drinkId: 100, label: 'Helles', quantity: 1, unitPriceCents: 250, totalCents: 250 },
+    ];
+    const counts = buildOpenDrinkCounts(drinks, grouped);
+    expect(counts.get(100)).toBe(3);
+    expect(counts.size).toBe(1);
   });
 
-  it('returns null icon and emoji for empty or missing values', () => {
-    expect(resolveDrinkIcon(null)).toEqual({ lucideIcon: null, emoji: null });
-    expect(resolveDrinkIcon(undefined)).toEqual({ lucideIcon: null, emoji: null });
-    expect(resolveDrinkIcon('')).toEqual({ lucideIcon: null, emoji: null });
-    expect(resolveDrinkIcon('   ')).toEqual({ lucideIcon: null, emoji: null });
+  it('falls back to case-insensitive trimmed label match against active drinks when drinkId is null or missing', () => {
+    const grouped: GroupedOpenDrinkDto[] = [
+      { drinkId: null, label: '  spezi  ', quantity: 2, unitPriceCents: 180, totalCents: 360 },
+      { label: 'HELLES', quantity: 1, unitPriceCents: 250, totalCents: 250 },
+      { drinkId: null, label: 'Alt', quantity: 4, unitPriceCents: 250, totalCents: 1000 },
+      { drinkId: null, label: 'Chips', quantity: 1, unitPriceCents: 200, totalCents: 200 },
+    ];
+    const counts = buildOpenDrinkCounts(drinks, grouped);
+    expect(counts.get(101)).toBe(2);
+    expect(counts.get(100)).toBe(1);
+    expect(counts.has(102)).toBe(false);
+    expect(counts.size).toBe(2);
+  });
+
+  it('ignores zero, negative, and net-non-positive counts as well as missing grouped rows', () => {
+    expect(buildOpenDrinkCounts(drinks, undefined).size).toBe(0);
+    expect(buildOpenDrinkCounts(drinks, []).size).toBe(0);
+
+    const grouped: GroupedOpenDrinkDto[] = [
+      { drinkId: 100, label: 'Helles', quantity: 2, unitPriceCents: 250, totalCents: 500 },
+      { drinkId: 100, label: 'Helles', quantity: -2, unitPriceCents: 250, totalCents: -500 },
+      { drinkId: 101, label: 'Spezi', quantity: -1, unitPriceCents: 180, totalCents: -180 },
+      { drinkId: 101, label: 'Spezi', quantity: 0, unitPriceCents: 180, totalCents: 0 },
+    ];
+    expect(buildOpenDrinkCounts(drinks, grouped).size).toBe(0);
   });
 });
 

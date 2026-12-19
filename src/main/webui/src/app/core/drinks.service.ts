@@ -1,15 +1,5 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import {
-  Beer,
-  Coffee,
-  CupSoda,
-  Flame,
-  GlassWater,
-  type LucideIconData,
-  Martini,
-  Wine,
-} from 'lucide-angular';
 import type { Observable } from 'rxjs';
 import { isApiErrorDto } from './api.models';
 
@@ -39,6 +29,7 @@ export interface DrinkDto {
 export interface CatalogResponseDto {
   categories: DrinkCategoryDto[];
   drinks: DrinkDto[];
+  popularDrinkIds?: number[];
 }
 
 export interface DeleteDrinkResponseDto {
@@ -124,6 +115,7 @@ export interface VerifyPinResponseDto {
 }
 
 export interface GroupedOpenDrinkDto {
+  drinkId?: number | null;
   label: string;
   quantity: number;
   unitPriceCents: number;
@@ -157,61 +149,125 @@ export interface MemberStandDto {
   openInvoicesCents: number;
   openInvoicesCount: number;
   totalDueCents: number;
+  favoriteDrinkIds?: number[];
   groupedOpenDrinks: GroupedOpenDrinkDto[];
   recentOpenEntries: RecentOpenEntryDto[];
   openInvoices: OpenInvoiceSummaryDto[];
 }
 
-export interface ResolvedDrinkIcon {
-  lucideIcon: LucideIconData | null;
-  emoji: string | null;
-}
-
-const DRINK_ICON_MAP: Readonly<Record<string, LucideIconData>> = {
-  sports_bar: Beer,
-  beer: Beer,
-  local_drink: CupSoda,
-  cup_soda: CupSoda,
-  water_drop: GlassWater,
-  glass_water: GlassWater,
-  local_bar: Martini,
-  martini: Martini,
-  wine_bar: Wine,
-  wine: Wine,
-  liquor: Flame,
-  flame: Flame,
-  coffee: Coffee,
-};
-
 const EUR_INPUT_REGEX = /^(\d+)(?:[.,](\d{1,2}))?$/;
 const SAFE_HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 const ISO_DATE_PREFIX_REGEX = /^(\d{4})-(\d{2})-(\d{2})/;
 
-function hasNonAscii(value: string): boolean {
-  for (let i = 0; i < value.length; i += 1) {
-    if (value.charCodeAt(i) > 127) {
-      return true;
+export function buildFavoriteDrinks(
+  activeDrinks: DrinkDto[],
+  personalFavIds: number[] | undefined,
+  popularIds: number[] | undefined,
+  maxCount = 6,
+): DrinkDto[] {
+  const limit = Number.isFinite(maxCount) ? Math.max(0, Math.floor(maxCount)) : 6;
+  if (limit === 0 || !Array.isArray(activeDrinks) || activeDrinks.length === 0) {
+    return [];
+  }
+
+  const sortedActive = [...activeDrinks]
+    .filter((d) => d.active)
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'de'));
+
+  const targetCount = Math.min(limit, sortedActive.length);
+  if (targetCount === 0) {
+    return [];
+  }
+
+  const activeById = new Map<number, DrinkDto>();
+  for (const drink of sortedActive) {
+    activeById.set(drink.id, drink);
+  }
+
+  const result: DrinkDto[] = [];
+  const seen = new Set<number>();
+
+  const appendIds = (ids: number[] | undefined): void => {
+    if (!Array.isArray(ids)) {
+      return;
+    }
+    for (const id of ids) {
+      if (result.length >= targetCount) {
+        return;
+      }
+      if (typeof id !== 'number' || !Number.isFinite(id) || seen.has(id)) {
+        continue;
+      }
+      const drink = activeById.get(id);
+      if (drink) {
+        seen.add(id);
+        result.push(drink);
+      }
+    }
+  };
+
+  appendIds(personalFavIds);
+  appendIds(popularIds);
+
+  for (const drink of sortedActive) {
+    if (result.length >= targetCount) {
+      break;
+    }
+    if (!seen.has(drink.id)) {
+      seen.add(drink.id);
+      result.push(drink);
     }
   }
-  return false;
+
+  return result;
 }
 
-export function resolveDrinkIcon(icon: string | null | undefined): ResolvedDrinkIcon {
-  if (typeof icon !== 'string') {
-    return { lucideIcon: null, emoji: null };
+export function buildOpenDrinkCounts(
+  drinks: DrinkDto[],
+  grouped: GroupedOpenDrinkDto[] | undefined,
+): Map<number, number> {
+  const counts = new Map<number, number>();
+  if (!Array.isArray(grouped) || grouped.length === 0) {
+    return counts;
   }
-  const trimmed = icon.trim();
-  if (!trimmed) {
-    return { lucideIcon: null, emoji: null };
+
+  const activeNameToId = new Map<string, number>();
+  if (Array.isArray(drinks)) {
+    const sortedActive = [...drinks]
+      .filter((d) => d.active)
+      .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'de'));
+    for (const drink of sortedActive) {
+      const key = drink.name.trim().toLowerCase();
+      if (key && !activeNameToId.has(key)) {
+        activeNameToId.set(key, drink.id);
+      }
+    }
   }
-  const mapped = DRINK_ICON_MAP[trimmed.toLowerCase()];
-  if (mapped) {
-    return { lucideIcon: mapped, emoji: null };
+
+  const rawTotals = new Map<number, number>();
+  for (const row of grouped) {
+    if (typeof row.quantity !== 'number' || !Number.isFinite(row.quantity)) {
+      continue;
+    }
+    let matchedId: number | undefined;
+    if (typeof row.drinkId === 'number' && Number.isFinite(row.drinkId)) {
+      matchedId = row.drinkId;
+    } else if (typeof row.label === 'string') {
+      matchedId = activeNameToId.get(row.label.trim().toLowerCase());
+    }
+    if (matchedId === undefined) {
+      continue;
+    }
+    rawTotals.set(matchedId, (rawTotals.get(matchedId) ?? 0) + row.quantity);
   }
-  if (!/[a-zA-Z0-9_]/.test(trimmed) && hasNonAscii(trimmed) && trimmed.length <= 8) {
-    return { lucideIcon: null, emoji: trimmed };
+
+  for (const [id, total] of rawTotals.entries()) {
+    if (total > 0) {
+      counts.set(id, total);
+    }
   }
-  return { lucideIcon: Beer, emoji: null };
+
+  return counts;
 }
 
 export function formatShortDate(raw: string): string {

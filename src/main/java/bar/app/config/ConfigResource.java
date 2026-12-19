@@ -7,6 +7,7 @@ import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
+import java.util.Optional;
 
 @Path("/api/config")
 @Produces(MediaType.APPLICATION_JSON)
@@ -23,11 +24,25 @@ public class ConfigResource {
   @PermitAll
   public ConfigDTO getConfig() {
     AppConfig.Auth auth = appConfig.auth();
+    boolean issuerPresent = isPresent(auth.zitadelIssuer());
+    boolean serviceTokenPresent = isPresent(auth.zitadelServiceToken());
+    boolean googleIdpIdPresent = isPresent(auth.zitadelGoogleIdpId());
+    boolean appleIdpIdPresent = isPresent(auth.zitadelAppleIdpId());
+    boolean sessionApiReady = "zitadel".equals(auth.mode()) && issuerPresent && serviceTokenPresent;
+
     return new ConfigDTO(
         auth.mode(),
         auth.zitadelIssuer().orElse(""),
         auth.zitadelClientId().orElse(""),
         auth.zitadelScope(),
-        appConfig.barName());
+        appConfig.barName(),
+        sessionApiReady,
+        sessionApiReady,
+        sessionApiReady && googleIdpIdPresent,
+        sessionApiReady && appleIdpIdPresent);
+  }
+
+  private static boolean isPresent(Optional<String> value) {
+    return value != null && value.map(s -> !s.isBlank()).orElse(false);
   }
 }

@@ -1,5 +1,12 @@
 import { Component, inject } from '@angular/core';
-import { AlertTriangle, CheckCircle2, Info, LucideAngularModule, X, XCircle } from 'lucide-angular';
+import {
+  CircleAlert,
+  CircleCheck,
+  Info,
+  LucideAngularModule,
+  TriangleAlert,
+  X,
+} from 'lucide-angular';
 import { ToastService, type ToastVariant } from '../../core/toast.service';
 import { cn } from '../utils/cn';
 
@@ -23,7 +30,7 @@ import { cn } from '../utils/cn';
             <button
               type="button"
               (click)="toastService.triggerAction(toast.id)"
-              class="shrink-0 rounded-full px-3 py-1 text-[13px] font-semibold text-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors cursor-pointer"
+              class="shrink-0 rounded-md border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-1 text-[13px] font-medium text-[var(--text)] hover:bg-[var(--border)]/60 transition-colors cursor-pointer"
             >
               {{ toast.action.label }}
             </button>
@@ -32,7 +39,7 @@ import { cn } from '../utils/cn';
             type="button"
             aria-label="Schließen"
             (click)="toastService.dismiss(toast.id)"
-            class="shrink-0 rounded-full p-1 text-[var(--text-muted)] hover:text-[var(--text)] transition-colors cursor-pointer"
+            class="shrink-0 rounded-md p-1 text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)] transition-colors cursor-pointer"
           >
             <lucide-icon [img]="closeIcon" [size]="16" />
           </button>
@@ -47,19 +54,19 @@ export class ToastContainerComponent {
 
   protected toastClass(variant: ToastVariant): string {
     return cn(
-      'pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-2xl border px-4 py-3 glass-surface shadow-[var(--shadow-float)]',
-      variant === 'error' ? 'border-[var(--danger)]/30' : 'border-[var(--border)]',
+      'pointer-events-auto flex w-full max-w-md items-center gap-3 rounded-lg border bg-[var(--surface-elevated)] px-4 py-3 shadow-[var(--shadow-float)]',
+      variant === 'error' ? 'border-[var(--danger)]/40' : 'border-[var(--border)]',
     );
   }
 
   protected iconFor(variant: ToastVariant) {
     switch (variant) {
       case 'success':
-        return CheckCircle2;
+        return CircleCheck;
       case 'warning':
-        return AlertTriangle;
+        return TriangleAlert;
       case 'error':
-        return XCircle;
+        return CircleAlert;
       default:
         return Info;
     }
@@ -74,7 +81,7 @@ export class ToastContainerComponent {
       case 'error':
         return 'shrink-0 text-[var(--danger)]';
       default:
-        return 'shrink-0 text-[var(--accent)]';
+        return 'shrink-0 text-[var(--text)]';
     }
   }
 }

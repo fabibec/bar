@@ -7,16 +7,19 @@ import {
   Lock,
   LucideAngularModule,
   Minus,
+  Plus,
   ReceiptText,
   RefreshCw,
   Search,
+  Star,
   Wallet,
   X,
 } from 'lucide-angular';
 import type { DirectoryUserDto } from '../../core/api.models';
 import { AuthService } from '../../core/auth.service';
 import {
-  type ActivityLogDto,
+  buildFavoriteDrinks,
+  buildOpenDrinkCounts,
   type DrinkCategoryDto,
   type DrinkDto,
   type DrinkEntryDto,
@@ -25,20 +28,22 @@ import {
   formatEur,
   formatRelativeTime,
   formatShortDate,
+  MAX_CUSTOM_LABEL_LENGTH,
   type MemberStandDto,
-  type ResolvedDrinkIcon,
-  resolveDrinkIcon,
+  parseEurToCents,
   safeHexColor,
 } from '../../core/drinks.service';
 import { LoggerService } from '../../core/logger.service';
 import { ToastService } from '../../core/toast.service';
 import { UserService } from '../../core/user.service';
 import {
+  ZAlertComponent,
   ZAvatarComponent,
   ZBadgeComponent,
   ZButtonComponent,
   ZCardComponent,
   ZDialogComponent,
+  ZEmptyComponent,
   ZInputDirective,
   ZSkeletonComponent,
 } from '../../shared/components';
@@ -47,17 +52,23 @@ export const KIOSK_IDLE_RESET_MS = 20_000;
 const MIN_PIN_LENGTH = 4;
 const MAX_PIN_LENGTH = 8;
 const MEMBER_SEARCH_THRESHOLD = 10;
+const MIN_CUSTOM_QTY = 1;
+const MAX_CUSTOM_QTY = 20;
+const POSITIVE_INT_REGEX = /^\d+$/;
+const CUSTOM_PRESETS: readonly string[] = ['Chips', 'Pizza', 'Snacks', 'Essen'];
 
 @Component({
   selector: 'app-kiosk',
   standalone: true,
   imports: [
     LucideAngularModule,
+    ZAlertComponent,
     ZAvatarComponent,
     ZBadgeComponent,
     ZButtonComponent,
     ZCardComponent,
     ZDialogComponent,
+    ZEmptyComponent,
     ZInputDirective,
     ZSkeletonComponent,
   ],
@@ -78,10 +89,12 @@ export class KioskComponent implements OnInit {
 
   protected readonly icons = {
     lock: Lock,
+    plus: Plus,
     minus: Minus,
     delete: Delete,
     refresh: RefreshCw,
     search: Search,
+    star: Star,
     wallet: Wallet,
     receipt: ReceiptText,
     check: Check,
@@ -101,11 +114,15 @@ export class KioskComponent implements OnInit {
   protected readonly barName = this.auth.barName;
   protected readonly minPinLength = MIN_PIN_LENGTH;
   protected readonly maxPinLength = MAX_PIN_LENGTH;
+  protected readonly customPresets = CUSTOM_PRESETS;
+  protected readonly maxLabelLength = MAX_CUSTOM_LABEL_LENGTH;
+  protected readonly minCustomQty = MIN_CUSTOM_QTY;
+  protected readonly maxCustomQty = MAX_CUSTOM_QTY;
 
   protected readonly directory = signal<DirectoryUserDto[]>([]);
   protected readonly categories = signal<DrinkCategoryDto[]>([]);
   protected readonly drinks = signal<DrinkDto[]>([]);
-  protected readonly latestTicker = signal<string | null>(null);
+  protected readonly popularDrinkIds = signal<number[]>([]);
 
   protected readonly loading = signal<boolean>(true);
   protected readonly loadError = signal<string | null>(null);
@@ -120,6 +137,13 @@ export class KioskComponent implements OnInit {
   protected readonly standLoading = signal<boolean>(false);
   protected readonly standError = signal<string | null>(null);
   protected readonly standDialogOpen = signal<boolean>(false);
+
+  protected readonly customDialogOpen = signal<boolean>(false);
+  protected readonly customLabel = signal<string>('');
+  protected readonly customPriceRaw = signal<string>('');
+  protected readonly customQtyRaw = signal<string>('1');
+  protected readonly customError = signal<string | null>(null);
+  protected readonly customSubmitting = signal<boolean>(false);
 
   protected readonly exitDialogOpen = signal<boolean>(false);
   protected readonly pinValue = signal<string>('');
@@ -159,10 +183,21 @@ export class KioskComponent implements OnInit {
 
   protected readonly visibleDrinks = computed<DrinkDto[]>(() => {
     const catId = this.selectedCategoryId();
+    if (catId === null) {
+      return buildFavoriteDrinks(
+        this.drinks(),
+        this.memberStand()?.favoriteDrinkIds,
+        this.popularDrinkIds(),
+      );
+    }
     return [...this.drinks()]
-      .filter((d) => d.active && (catId === null || d.categoryId === catId))
+      .filter((d) => d.active && d.categoryId === catId)
       .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'de'));
   });
+
+  protected readonly openDrinkCounts = computed<Map<number, number>>(() =>
+    buildOpenDrinkCounts(this.drinks(), this.memberStand()?.groupedOpenDrinks),
+  );
 
   protected readonly pinSlots = computed<readonly boolean[]>(() => {
     const len = this.pinValue().length;
@@ -207,6 +242,9 @@ export class KioskComponent implements OnInit {
       next: (catalog) => {
         this.categories.set(Array.isArray(catalog.categories) ? catalog.categories : []);
         this.drinks.set(Array.isArray(catalog.drinks) ? catalog.drinks : []);
+        this.popularDrinkIds.set(
+          Array.isArray(catalog.popularDrinkIds) ? catalog.popularDrinkIds : [],
+        );
         this.loading.set(false);
       },
       error: (err) => {
@@ -215,8 +253,6 @@ export class KioskComponent implements OnInit {
         this.loading.set(false);
       },
     });
-
-    this.refreshTicker();
   }
 
   protected onMemberSearchInput(event: Event): void {
@@ -234,6 +270,8 @@ export class KioskComponent implements OnInit {
       return;
     }
     this.standDialogOpen.set(false);
+    this.customDialogOpen.set(false);
+    this.resetCustomForm();
     this.memberStand.set(null);
     this.standError.set(null);
     this.selectedUserId.set(userId);
@@ -250,6 +288,8 @@ export class KioskComponent implements OnInit {
     this.standLoading.set(false);
     this.standError.set(null);
     this.standDialogOpen.set(false);
+    this.customDialogOpen.set(false);
+    this.resetCustomForm();
     this.memberSearchQuery.set('');
     this.clearIdleTimers();
   }
@@ -296,12 +336,135 @@ export class KioskComponent implements OnInit {
     return safeHexColor(this.categoryMap().get(categoryId)?.color, '#007aff');
   }
 
-  protected iconFor(drink: DrinkDto): ResolvedDrinkIcon {
-    return resolveDrinkIcon(drink.icon);
+  protected openCountForDrink(drinkId: number): number {
+    return this.openDrinkCounts().get(drinkId) ?? 0;
   }
 
   protected isInFlight(drinkId: number, delta: 1 | -1): boolean {
     return this.inFlightKeys().has(`${drinkId}:${delta}`);
+  }
+
+  protected openCustomDialog(): void {
+    if (this.selectedUserId() === null) {
+      return;
+    }
+    this.resetIdleTimer();
+    this.resetCustomForm();
+    this.customDialogOpen.set(true);
+  }
+
+  protected onCustomDialogOpenChange(open: boolean): void {
+    this.customDialogOpen.set(open);
+    if (!open) {
+      this.resetCustomForm();
+    }
+    if (this.selectedUserId() !== null) {
+      this.resetIdleTimer();
+    }
+  }
+
+  protected applyCustomPreset(preset: string): void {
+    this.customLabel.set(preset);
+    if (this.customError()) {
+      this.customError.set(null);
+    }
+    this.onStandInteraction();
+  }
+
+  protected onCustomLabelInput(event: Event): void {
+    const target = event.target as HTMLInputElement;
+    this.customLabel.set(target.value);
+    if (this.customError()) {
+      this.customError.set(null);
+    }
+    this.onStandInteraction();
+  }
+
+  protected onCustomPriceInput(event: Event): void {
+    const target = event.target as HTMLInputElement;
+    this.customPriceRaw.set(target.value);
+    if (this.customError()) {
+      this.customError.set(null);
+    }
+    this.onStandInteraction();
+  }
+
+  protected onCustomQtyInput(event: Event): void {
+    const target = event.target as HTMLInputElement;
+    this.customQtyRaw.set(target.value);
+    if (this.customError()) {
+      this.customError.set(null);
+    }
+    this.onStandInteraction();
+  }
+
+  protected submitCustomEntry(event?: Event): void {
+    event?.preventDefault();
+    if (this.customSubmitting()) {
+      return;
+    }
+
+    const targetUserId = this.selectedUserId();
+    if (targetUserId === null) {
+      this.customError.set('Bitte zuerst deinen Namen wählen.');
+      return;
+    }
+
+    this.resetIdleTimer();
+
+    const label = this.customLabel().trim();
+    if (!label || label.length > MAX_CUSTOM_LABEL_LENGTH) {
+      this.customError.set(
+        `Bitte eine Bezeichnung (1–${MAX_CUSTOM_LABEL_LENGTH} Zeichen) eingeben.`,
+      );
+      return;
+    }
+
+    const priceCents = parseEurToCents(this.customPriceRaw());
+    if (priceCents === null) {
+      this.customError.set('Bitte einen gültigen Betrag zwischen 0,01 € und 1.000,00 € eingeben.');
+      return;
+    }
+
+    const rawQty = this.customQtyRaw().trim();
+    const quantity = POSITIVE_INT_REGEX.test(rawQty) ? Number.parseInt(rawQty, 10) : Number.NaN;
+    if (!Number.isSafeInteger(quantity) || quantity < MIN_CUSTOM_QTY || quantity > MAX_CUSTOM_QTY) {
+      this.customError.set(
+        `Bitte eine gültige Anzahl zwischen ${MIN_CUSTOM_QTY} und ${MAX_CUSTOM_QTY} eingeben.`,
+      );
+      return;
+    }
+
+    this.customError.set(null);
+    this.customSubmitting.set(true);
+
+    this.drinksService
+      .createEntry({
+        targetUserId,
+        quantity,
+        source: 'KIOSK',
+        customLabel: label,
+        customPriceCents: priceCents,
+      })
+      .subscribe({
+        next: (entry) => {
+          this.customSubmitting.set(false);
+          this.customDialogOpen.set(false);
+          this.resetCustomForm();
+          this.showUndoToast(entry);
+          if (this.selectedUserId() === entry.targetUserId) {
+            this.loadMemberStand(entry.targetUserId);
+            this.resetIdleTimer();
+          }
+        },
+        error: (err) => {
+          this.customSubmitting.set(false);
+          this.logger.warn('kiosk', 'custom_entry_failed', { err });
+          this.customError.set(
+            extractErrorMessage(err, 'Freie Ausgabe konnte nicht eingetragen werden.'),
+          );
+        },
+      });
   }
 
   protected bookDrink(drink: DrinkDto, delta: 1 | -1, event?: Event): void {
@@ -309,6 +472,9 @@ export class KioskComponent implements OnInit {
     const targetUserId = this.selectedUserId();
     if (targetUserId === null) {
       this.toast.info('Bitte zuerst deinen Namen wählen.');
+      return;
+    }
+    if (delta < 0 && this.openCountForDrink(drink.id) <= 0) {
       return;
     }
 
@@ -330,9 +496,7 @@ export class KioskComponent implements OnInit {
       .subscribe({
         next: (entry) => {
           this.setInFlight(key, false);
-          this.latestTicker.set(this.formatTickerFromEntry(entry));
           this.showUndoToast(entry);
-          this.refreshTicker();
           if (this.selectedUserId() === entry.targetUserId) {
             this.loadMemberStand(entry.targetUserId);
             this.resetIdleTimer();
@@ -410,6 +574,7 @@ export class KioskComponent implements OnInit {
         if (!res.pinConfigured || res.valid) {
           this.exitDialogOpen.set(false);
           this.standDialogOpen.set(false);
+          this.customDialogOpen.set(false);
           this.clearIdleTimers();
           const targetRoute = this.auth.isKioskOnly() ? '/login' : '/dashboard';
           void this.router.navigateByUrl(targetRoute);
@@ -464,25 +629,12 @@ export class KioskComponent implements OnInit {
     });
   }
 
-  private refreshTicker(): void {
-    this.drinksService.listActivity({ limit: 1, category: 'DRINK' }).subscribe({
-      next: (rows: ActivityLogDto[]) => {
-        const latest = rows[0];
-        if (!latest) {
-          return;
-        }
-        const target = latest.targetDisplayName ? ` · ${latest.targetDisplayName}` : '';
-        this.latestTicker.set(`${latest.summary}${target}`);
-      },
-      error: (err) => {
-        this.logger.warn('kiosk', 'ticker_load_failed', { err });
-      },
-    });
-  }
-
-  private formatTickerFromEntry(entry: DrinkEntryDto): string {
-    const qtyPrefix = entry.quantity > 0 ? `+${entry.quantity}×` : `${entry.quantity}×`;
-    return `${qtyPrefix} ${entry.label} · ${entry.targetDisplayName}`;
+  private resetCustomForm(): void {
+    this.customLabel.set('');
+    this.customPriceRaw.set('');
+    this.customQtyRaw.set('1');
+    this.customError.set(null);
+    this.customSubmitting.set(false);
   }
 
   private showUndoToast(entry: DrinkEntryDto): void {
@@ -495,7 +647,6 @@ export class KioskComponent implements OnInit {
     this.drinksService.deleteEntry(entryId).subscribe({
       next: () => {
         this.toast.info('Buchung rückgängig gemacht.');
-        this.refreshTicker();
         if (this.selectedUserId() === targetUserId) {
           this.loadMemberStand(targetUserId);
           this.resetIdleTimer();

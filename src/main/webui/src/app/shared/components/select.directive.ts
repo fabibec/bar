@@ -13,7 +13,7 @@ export class ZSelectDirective {
 
   protected readonly computedClass = computed(() =>
     cn(
-      'w-full min-h-[44px] rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-[15px] text-[var(--text)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:border-transparent disabled:opacity-50',
+      'w-full min-h-[42px] rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-2 text-[14px] text-[var(--text)] shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--text)]/40 focus-visible:border-[var(--text)]/40 disabled:opacity-50 disabled:cursor-not-allowed',
       this.class(),
     ),
   );
