@@ -175,11 +175,12 @@ interface EnrichedBalance {
           } @else {
             <div class="space-y-2">
               <div class="relative">
-                <lucide-icon
-                  [img]="searchIcon"
-                  [size]="16"
-                  class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
-                />
+                <span
+                  aria-hidden="true"
+                  class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 inline-flex text-[var(--text-muted)]"
+                >
+                  <lucide-icon [img]="searchIcon" [size]="16" />
+                </span>
                 <input
                   z-input
                   type="search"

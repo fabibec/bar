@@ -54,11 +54,12 @@
 
           @if (showMemberSearch()) {
             <div class="relative w-full sm:w-72">
-              <lucide-icon
-                [img]="icons.search"
-                [size]="16"
-                class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"
-              />
+              <span
+                aria-hidden="true"
+                class="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 inline-flex text-[var(--text-muted)]"
+              >
+                <lucide-icon [img]="icons.search" [size]="16" />
+              </span>
               <input
                 z-input
                 type="search"

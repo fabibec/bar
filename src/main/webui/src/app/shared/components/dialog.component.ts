@@ -1,4 +1,4 @@
-import { Component, computed, input, model } from '@angular/core';
+import { Component, computed, HostListener, input, model } from '@angular/core';
 import { LucideAngularModule, X } from 'lucide-angular';
 import { cn } from '../utils/cn';
 
@@ -56,6 +56,13 @@ export class ZDialogComponent {
       this.class(),
     ),
   );
+
+  @HostListener('document:keydown.escape')
+  protected onEscape(): void {
+    if (this.open()) {
+      this.close();
+    }
+  }
 
   protected onBackdropClick(): void {
     if (this.closeOnBackdrop()) {
