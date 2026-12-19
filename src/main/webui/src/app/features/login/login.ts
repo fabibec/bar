@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Beer, ChevronRight, LoaderCircle, LogIn, LucideAngularModule } from 'lucide-angular';
+import { ChevronRight, LoaderCircle, LogIn, LucideAngularModule } from 'lucide-angular';
 import { AuthService } from '../../core/auth.service';
 import {
   ZAvatarComponent,
@@ -23,11 +23,13 @@ import {
     <div class="min-h-screen flex items-center justify-center bg-[var(--bg)] px-4 py-10">
       <z-card class="w-full max-w-sm p-7">
         <div class="flex flex-col items-center text-center">
-          <div
-            class="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)]"
-          >
-            <lucide-icon [img]="beerIcon" [size]="32" />
-          </div>
+          <img
+            src="icons/icon-180x180.png"
+            alt="Die Bar"
+            width="64"
+            height="64"
+            class="mb-4 h-16 w-16 rounded-2xl shadow-md"
+          />
 
           <h1 class="text-[28px] font-bold tracking-tight text-[var(--text)]">
             {{ auth.barName() }}
@@ -119,7 +121,6 @@ export class LoginComponent {
   private readonly router = inject(Router);
 
   protected readonly busy = signal(false);
-  protected readonly beerIcon = Beer;
   protected readonly loginIcon = LogIn;
   protected readonly spinnerIcon = LoaderCircle;
   protected readonly chevronIcon = ChevronRight;
