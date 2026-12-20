@@ -221,6 +221,7 @@ class MemberStandTest {
                 .setParameter("name", name)
                 .setParameter("price", priceCents)
                 .setParameter("active", active)
+                .ofType(Long.class)
                 .getSingleResult())
         .longValue();
   }
@@ -245,6 +246,7 @@ class MemberStandTest {
                     .setParameter("oidcSub", oidcSub)
                     .setParameter("avatarColor", avatarColor)
                     .setParameter("active", active)
+                    .ofType(Long.class)
                     .getSingleResult())
             .longValue();
     for (String role : roles) {
@@ -297,6 +299,7 @@ class MemberStandTest {
                 .setParameter("status", status)
                 .setParameter("total", totalCents)
                 .setParameter("due", dueDate)
+                .ofType(Long.class)
                 .getSingleResult())
         .longValue();
   }

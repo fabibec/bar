@@ -12,7 +12,6 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
-import jakarta.persistence.Query;
 import jakarta.persistence.TypedQuery;
 import jakarta.transaction.Transactional;
 import java.sql.Timestamp;
@@ -63,7 +62,6 @@ public class InvoiceService {
   }
 
   @Transactional
-  @SuppressWarnings("unchecked")
   public InvoiceRunResultDTO runInvoices(InvoiceRunRequest request, Long actorUserId) {
     String note = normalizeNote(request == null ? null : request.note());
     Set<Long> targetUserIds = normalizeUserIds(request == null ? null : request.userIds());
@@ -74,6 +72,7 @@ public class InvoiceService {
     // Serialize concurrent invoice runs to guarantee sequential numbers and zero double-billing.
     em.createNativeQuery("SELECT pg_advisory_xact_lock(:key)")
         .setParameter("key", INVOICE_RUN_LOCK_KEY)
+        .ofType(Object.class)
         .getSingleResult();
 
     StringBuilder sql =
@@ -85,7 +84,7 @@ public class InvoiceService {
     }
     sql.append("ORDER BY target_user_id, id FOR UPDATE");
 
-    Query query = em.createNativeQuery(sql.toString());
+    TypedQuery<Object[]> query = em.createNativeQuery(sql.toString()).ofType(Object[].class);
     if (targetUserIds != null) {
       query.setParameter("userIds", new ArrayList<>(targetUserIds));
     }
@@ -525,7 +524,6 @@ public class InvoiceService {
         settings.accountHolder);
   }
 
-  @SuppressWarnings("unchecked")
   private List<InvoiceEntryDTO> loadEntriesForInvoice(Long invoiceId) {
     List<Object[]> rows =
         em.createNativeQuery(
@@ -534,6 +532,7 @@ public class InvoiceService {
                     + "WHERE invoice_id = :invoiceId AND deleted_at IS NULL "
                     + "ORDER BY created_at ASC, id ASC")
             .setParameter("invoiceId", invoiceId)
+            .ofType(Object[].class)
             .getResultList();
     List<InvoiceEntryDTO> result = new ArrayList<>(rows.size());
     for (Object[] row : rows) {
@@ -581,6 +580,7 @@ public class InvoiceService {
                 "SELECT COALESCE(MAX(CAST(SUBSTRING(invoice_number FROM 10) AS BIGINT)), 0) "
                     + "FROM invoice WHERE invoice_number ~ :pattern")
             .setParameter("pattern", pattern)
+            .ofType(Long.class)
             .getSingleResult();
     return ((Number) result).longValue();
   }
@@ -590,17 +590,18 @@ public class InvoiceService {
         em.createQuery(
                 "SELECT COALESCE(SUM(p.amountCents), 0) FROM Payment p WHERE p.invoiceId = :id")
             .setParameter("id", invoiceId)
+            .ofType(Long.class)
             .getSingleResult();
     return Math.toIntExact(((Number) result).longValue());
   }
 
-  @SuppressWarnings("unchecked")
   private Map<Long, Integer> loadPaidTotals(List<Long> invoiceIds) {
     List<Object[]> rows =
         em.createQuery(
                 "SELECT p.invoiceId, SUM(p.amountCents) FROM Payment p "
                     + "WHERE p.invoiceId IN :ids GROUP BY p.invoiceId")
             .setParameter("ids", invoiceIds)
+            .ofType(Object[].class)
             .getResultList();
     Map<Long, Integer> map = new HashMap<>();
     for (Object[] row : rows) {

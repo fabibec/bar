@@ -74,6 +74,7 @@ class InvoiceLifecycleTest {
                     .setParameter("username", username)
                     .setParameter("displayName", displayName)
                     .setParameter("email", email)
+                    .ofType(Long.class)
                     .getSingleResult())
             .longValue();
     for (String role : roles) {
@@ -100,6 +101,7 @@ class InvoiceLifecycleTest {
                 .setParameter("qty", quantity)
                 .setParameter("unit", unitPriceCents)
                 .setParameter("total", total)
+                .ofType(Long.class)
                 .getSingleResult())
         .longValue();
   }
@@ -410,7 +412,10 @@ class InvoiceLifecycleTest {
 
     // Verify activity log recorded key events
     long logCount =
-        ((Number) em.createNativeQuery("SELECT COUNT(*) FROM activity_log").getSingleResult())
+        ((Number)
+                em.createNativeQuery("SELECT COUNT(*) FROM activity_log")
+                    .ofType(Long.class)
+                    .getSingleResult())
             .longValue();
     assertEquals(true, logCount >= 6);
   }

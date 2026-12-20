@@ -68,6 +68,7 @@ class CatalogValidationAndServiceTest {
                     .setParameter("displayName", displayName)
                     .setParameter("email", username + "@example.org")
                     .setParameter("sub", "sub-" + username)
+                    .ofType(Long.class)
                     .getSingleResult())
             .longValue();
     em.createNativeStatement("INSERT INTO app_user_role (user_id, role) VALUES (:userId, :role)")
@@ -85,6 +86,7 @@ class CatalogValidationAndServiceTest {
                 .setParameter("name", name)
                 .setParameter("price", priceCents)
                 .setParameter("active", active)
+                .ofType(Long.class)
                 .getSingleResult())
         .longValue();
   }

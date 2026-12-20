@@ -29,29 +29,29 @@ public class BalanceService {
 
   public BalanceDTO getBalanceForUser(Long userId) {
     Object[] entryAgg =
-        (Object[])
-            em.createNativeQuery(
-                    "SELECT COALESCE(SUM(total_cents), 0), COUNT(*) "
-                        + "FROM drink_entry "
-                        + "WHERE target_user_id = :userId "
-                        + "AND invoice_id IS NULL "
-                        + "AND deleted_at IS NULL")
-                .setParameter("userId", userId)
-                .getSingleResult();
+        em.createNativeQuery(
+                "SELECT COALESCE(SUM(total_cents), 0), COUNT(*) "
+                    + "FROM drink_entry "
+                    + "WHERE target_user_id = :userId "
+                    + "AND invoice_id IS NULL "
+                    + "AND deleted_at IS NULL")
+            .setParameter("userId", userId)
+            .ofType(Object[].class)
+            .getSingleResult();
 
     Object[] invAgg =
-        (Object[])
-            em.createNativeQuery(
-                    "SELECT COALESCE(SUM(GREATEST(i.total_cents - COALESCE(p.paid_cents, 0), 0)), 0), "
-                        + "COUNT(i.id) "
-                        + "FROM invoice i "
-                        + "LEFT JOIN ("
-                        + "  SELECT invoice_id, SUM(amount_cents) AS paid_cents "
-                        + "  FROM payment GROUP BY invoice_id"
-                        + ") p ON p.invoice_id = i.id "
-                        + "WHERE i.user_id = :userId AND i.status = 'OPEN'")
-                .setParameter("userId", userId)
-                .getSingleResult();
+        em.createNativeQuery(
+                "SELECT COALESCE(SUM(GREATEST(i.total_cents - COALESCE(p.paid_cents, 0), 0)), 0), "
+                    + "COUNT(i.id) "
+                    + "FROM invoice i "
+                    + "LEFT JOIN ("
+                    + "  SELECT invoice_id, SUM(amount_cents) AS paid_cents "
+                    + "  FROM payment GROUP BY invoice_id"
+                    + ") p ON p.invoice_id = i.id "
+                    + "WHERE i.user_id = :userId AND i.status = 'OPEN'")
+            .setParameter("userId", userId)
+            .ofType(Object[].class)
+            .getSingleResult();
 
     int openEntriesCents = Math.toIntExact(((Number) entryAgg[0]).longValue());
     long openEntriesCount = ((Number) entryAgg[1]).longValue();
@@ -103,7 +103,6 @@ public class BalanceService {
   }
 
   private List<MemberStandDTO.GroupedDrink> fetchGroupedOpenDrinks(Long userId) {
-    @SuppressWarnings("unchecked")
     List<Object[]> rows =
         em.createNativeQuery(
                 "SELECT drink_id, label, unit_price_cents, SUM(quantity), SUM(total_cents) "
@@ -115,6 +114,7 @@ public class BalanceService {
                     + "HAVING SUM(quantity) <> 0 "
                     + "ORDER BY SUM(total_cents) DESC, label ASC")
             .setParameter("userId", userId)
+            .ofType(Object[].class)
             .getResultList();
 
     List<MemberStandDTO.GroupedDrink> result = new ArrayList<>(rows.size());
@@ -131,8 +131,7 @@ public class BalanceService {
   }
 
   private List<Long> fetchFavoriteDrinkIds(Long userId) {
-    @SuppressWarnings("unchecked")
-    List<Object> rows =
+    List<Long> rows =
         em.createNativeQuery(
                 "SELECT e.drink_id "
                     + "FROM drink_entry e "
@@ -147,20 +146,16 @@ public class BalanceService {
                     + "LIMIT :limit")
             .setParameter("userId", userId)
             .setParameter("limit", FAVORITE_DRINKS_LIMIT)
+            .ofType(Long.class)
             .getResultList();
 
     if (rows.isEmpty()) {
       return List.of();
     }
-    List<Long> result = new ArrayList<>(rows.size());
-    for (Object row : rows) {
-      result.add(((Number) row).longValue());
-    }
-    return List.copyOf(result);
+    return List.copyOf(rows);
   }
 
   private List<MemberStandDTO.RecentOpenEntry> fetchRecentOpenEntries(Long userId) {
-    @SuppressWarnings("unchecked")
     List<Object[]> rows =
         em.createNativeQuery(
                 "SELECT id, label, quantity, total_cents, created_at, source "
@@ -172,6 +167,7 @@ public class BalanceService {
                     + "LIMIT :limit")
             .setParameter("userId", userId)
             .setParameter("limit", RECENT_OPEN_ENTRIES_LIMIT)
+            .ofType(Object[].class)
             .getResultList();
 
     List<MemberStandDTO.RecentOpenEntry> result = new ArrayList<>(rows.size());
@@ -189,7 +185,6 @@ public class BalanceService {
   }
 
   private List<MemberStandDTO.OpenInvoiceSummary> fetchOpenInvoices(Long userId) {
-    @SuppressWarnings("unchecked")
     List<Object[]> rows =
         em.createNativeQuery(
                 "SELECT i.id, i.invoice_number, i.due_date, i.total_cents, "
@@ -202,6 +197,7 @@ public class BalanceService {
                     + "WHERE i.user_id = :userId AND i.status = 'OPEN' "
                     + "ORDER BY i.due_date ASC, i.id ASC")
             .setParameter("userId", userId)
+            .ofType(Object[].class)
             .getResultList();
 
     List<MemberStandDTO.OpenInvoiceSummary> result = new ArrayList<>(rows.size());
@@ -219,7 +215,6 @@ public class BalanceService {
     return List.copyOf(result);
   }
 
-  @SuppressWarnings("unchecked")
   public List<BalanceDTO> listMemberBalances() {
     List<Object[]> rows =
         em.createNativeQuery(
@@ -257,6 +252,7 @@ public class BalanceService {
                     + ")) "
                     + "ORDER BY (COALESCE(e.open_cents, 0) + COALESCE(i.open_inv_cents, 0)) DESC, "
                     + "u.id ASC")
+            .ofType(Object[].class)
             .getResultList();
 
     List<BalanceDTO> result = new ArrayList<>(rows.size());

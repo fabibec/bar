@@ -19,7 +19,6 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import jakarta.transaction.Transactional;
 import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.List;
 import org.jboss.logging.Logger;
 
@@ -66,8 +65,7 @@ public class CatalogService {
   }
 
   private List<Long> fetchPopularDrinkIds() {
-    @SuppressWarnings("unchecked")
-    List<Object> rows =
+    List<Long> rows =
         em.createNativeQuery(
                 "SELECT e.drink_id "
                     + "FROM drink_entry e "
@@ -80,16 +78,13 @@ public class CatalogService {
                     + "ORDER BY SUM(e.quantity) DESC, MAX(e.created_at) DESC, e.drink_id ASC "
                     + "LIMIT :limit")
             .setParameter("limit", POPULAR_DRINKS_LIMIT)
+            .ofType(Long.class)
             .getResultList();
 
     if (rows.isEmpty()) {
       return List.of();
     }
-    List<Long> result = new ArrayList<>(rows.size());
-    for (Object row : rows) {
-      result.add(((Number) row).longValue());
-    }
-    return List.copyOf(result);
+    return List.copyOf(rows);
   }
 
   @Transactional

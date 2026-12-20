@@ -87,6 +87,7 @@ class DrinkEntryNegativeGuardTest {
                     .setParameter("username", username)
                     .setParameter("displayName", displayName)
                     .setParameter("email", username + "@example.org")
+                    .ofType(Long.class)
                     .getSingleResult())
             .longValue();
     for (String role : roles) {
@@ -107,6 +108,7 @@ class DrinkEntryNegativeGuardTest {
                             + "VALUES (:name, :price, true, 0) RETURNING id")
                     .setParameter("name", name)
                     .setParameter("price", priceCents)
+                    .ofType(Long.class)
                     .getSingleResult())
             .longValue();
     createdDrinkIds.add(drinkId);
