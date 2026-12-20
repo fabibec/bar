@@ -15,7 +15,6 @@ public final class KioskPinHasher {
   private static final int SALT_BYTES = 16;
   private static final int KEY_BITS = 256;
   private static final Pattern PIN_PATTERN = Pattern.compile("^[0-9]{4,8}$");
-  private static final SecureRandom RANDOM = new SecureRandom();
 
   private KioskPinHasher() {}
 
@@ -28,7 +27,7 @@ public final class KioskPinHasher {
       throw AppException.badRequest("invalid_pin", "PIN must be 4 to 8 digits");
     }
     byte[] salt = new byte[SALT_BYTES];
-    RANDOM.nextBytes(salt);
+    new SecureRandom().nextBytes(salt);
     byte[] derived = derive(pin.toCharArray(), salt, ITERATIONS, KEY_BITS);
     return PREFIX
         + "$"

@@ -65,7 +65,6 @@ public class ZitadelSessionService {
   private final ZitadelSessionClient client;
   private final UserService userService;
   private final Clock clock;
-  private final SecureRandom secureRandom = new SecureRandom();
   private final ConcurrentHashMap<String, CachedValidation> validationCache =
       new ConcurrentHashMap<>();
   private final ConcurrentHashMap<String, Deque<Instant>> rateLimitBuckets =
@@ -542,7 +541,7 @@ public class ZitadelSessionService {
 
   private String generateRandomState() {
     byte[] bytes = new byte[IDP_STATE_BYTES];
-    secureRandom.nextBytes(bytes);
+    new SecureRandom().nextBytes(bytes);
     return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
   }
 

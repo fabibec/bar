@@ -1,13 +1,14 @@
 ####
-# Builds a native container running the Quarkus native binary on Debian Bookworm Slim
-# with embedded WireGuard support (wg-quick invoked by /work/entrypoint.sh).
+# Builds a native container running the Quarkus native binary on Debian Trixie Slim
+# (glibc 2.41 matching UBI 10 Mandrel 25 native binaries) with embedded WireGuard support
+# (wg-quick invoked by /work/entrypoint.sh).
 #
 # Build the native binary first:
 #   ./mvnw package -Dnative -Dquarkus.native.container-build=true -DskipTests
 # Then build the image:
 #   docker build -f src/main/docker/Dockerfile.native -t bar-webapp:native .
 ###
-FROM debian:bookworm-slim
+FROM debian:trixie-slim
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \

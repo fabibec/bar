@@ -1,7 +1,9 @@
 package bar.app.smarthome.dto;
 
+import io.quarkus.runtime.annotations.RegisterForReflection;
 import java.time.Instant;
 
+@RegisterForReflection
 public record DeviceSnapshotDTO(
     String type,
     boolean relayOnline,

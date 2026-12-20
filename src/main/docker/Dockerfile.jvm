@@ -1,5 +1,5 @@
 ####
-# Builds a JVM container running the Quarkus application on Java 27 with
+# Builds a JVM container running the Quarkus application on Java 25 with
 # embedded WireGuard support (wg-quick invoked by /work/entrypoint.sh).
 #
 # Build the app first:
@@ -7,7 +7,7 @@
 # Then build the image:
 #   docker build -f src/main/docker/Dockerfile.jvm -t bar-webapp:jvm .
 ###
-FROM eclipse-temurin:27-jre
+FROM eclipse-temurin:25-jre
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
