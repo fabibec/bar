@@ -49,12 +49,12 @@ class MemberStandTest {
   @Transactional
   void setupData() {
     suffix = UUID.randomUUID().toString().substring(0, 8);
-    em.createNativeQuery("DELETE FROM email_outbox").executeUpdate();
-    em.createNativeQuery("DELETE FROM payment").executeUpdate();
-    em.createNativeQuery("DELETE FROM drink_entry").executeUpdate();
-    em.createNativeQuery("DELETE FROM invoice").executeUpdate();
-    em.createNativeQuery("DELETE FROM activity_log").executeUpdate();
-    em.createNativeQuery("DELETE FROM drink WHERE name LIKE 'StandTest-%'").executeUpdate();
+    em.createNativeStatement("DELETE FROM email_outbox").execute();
+    em.createNativeStatement("DELETE FROM payment").execute();
+    em.createNativeStatement("DELETE FROM drink_entry").execute();
+    em.createNativeStatement("DELETE FROM invoice").execute();
+    em.createNativeStatement("DELETE FROM activity_log").execute();
+    em.createNativeStatement("DELETE FROM drink WHERE name LIKE 'StandTest-%'").execute();
 
     kioskId =
         insertUser(
@@ -248,10 +248,10 @@ class MemberStandTest {
                     .getSingleResult())
             .longValue();
     for (String role : roles) {
-      em.createNativeQuery("INSERT INTO app_user_role (user_id, role) VALUES (:userId, :role)")
+      em.createNativeStatement("INSERT INTO app_user_role (user_id, role) VALUES (:userId, :role)")
           .setParameter("userId", userId)
           .setParameter("role", role)
-          .executeUpdate();
+          .execute();
     }
     return userId;
   }
@@ -268,7 +268,7 @@ class MemberStandTest {
       Long invoiceId,
       Instant deletedAt) {
     int total = quantity * unitPriceCents;
-    em.createNativeQuery(
+    em.createNativeStatement(
             "INSERT INTO drink_entry (target_user_id, actor_user_id, drink_id, label, quantity, "
                 + "unit_price_cents, total_cents, source, created_at, invoice_id, deleted_at) "
                 + "VALUES (:target, :actor, :drinkId, :label, :qty, :unit, :total, :source, :createdAt, :invoiceId, :deletedAt)")
@@ -283,7 +283,7 @@ class MemberStandTest {
         .setParameter("createdAt", createdAt)
         .setParameter("invoiceId", invoiceId)
         .setParameter("deletedAt", deletedAt)
-        .executeUpdate();
+        .execute();
   }
 
   private Long insertInvoice(
@@ -302,11 +302,11 @@ class MemberStandTest {
   }
 
   private void insertPayment(Long invoiceId, int amountCents) {
-    em.createNativeQuery(
+    em.createNativeStatement(
             "INSERT INTO payment (invoice_id, amount_cents, method) VALUES (:inv, :amt, 'PAYPAL')")
         .setParameter("inv", invoiceId)
         .setParameter("amt", amountCents)
-        .executeUpdate();
+        .execute();
   }
 
   @Test

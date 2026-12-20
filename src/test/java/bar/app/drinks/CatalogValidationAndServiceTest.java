@@ -46,12 +46,12 @@ class CatalogValidationAndServiceTest {
   @Transactional
   void setupCatalogData() {
     suffix = UUID.randomUUID().toString().substring(0, 8);
-    em.createNativeQuery("DELETE FROM email_outbox").executeUpdate();
-    em.createNativeQuery("DELETE FROM payment").executeUpdate();
-    em.createNativeQuery("DELETE FROM drink_entry").executeUpdate();
-    em.createNativeQuery("DELETE FROM invoice").executeUpdate();
-    em.createNativeQuery("DELETE FROM activity_log").executeUpdate();
-    em.createNativeQuery("DELETE FROM drink WHERE name LIKE 'CatalogPop-%'").executeUpdate();
+    em.createNativeStatement("DELETE FROM email_outbox").execute();
+    em.createNativeStatement("DELETE FROM payment").execute();
+    em.createNativeStatement("DELETE FROM drink_entry").execute();
+    em.createNativeStatement("DELETE FROM invoice").execute();
+    em.createNativeStatement("DELETE FROM activity_log").execute();
+    em.createNativeStatement("DELETE FROM drink WHERE name LIKE 'CatalogPop-%'").execute();
 
     memberId = insertUser("cat-m1-" + suffix, "Member One", "member");
     secondMemberId = insertUser("cat-m2-" + suffix, "Member Two", "member");
@@ -70,10 +70,10 @@ class CatalogValidationAndServiceTest {
                     .setParameter("sub", "sub-" + username)
                     .getSingleResult())
             .longValue();
-    em.createNativeQuery("INSERT INTO app_user_role (user_id, role) VALUES (:userId, :role)")
+    em.createNativeStatement("INSERT INTO app_user_role (user_id, role) VALUES (:userId, :role)")
         .setParameter("userId", userId)
         .setParameter("role", role)
-        .executeUpdate();
+        .execute();
     return userId;
   }
 
@@ -96,7 +96,7 @@ class CatalogValidationAndServiceTest {
       int quantity,
       Instant createdAt,
       Instant deletedAt) {
-    em.createNativeQuery(
+    em.createNativeStatement(
             "INSERT INTO drink_entry (target_user_id, actor_user_id, drink_id, label, quantity, "
                 + "unit_price_cents, total_cents, source, created_at, deleted_at) "
                 + "VALUES (:target, :actor, :drinkId, :label, :qty, 200, :total, 'APP', :createdAt, :deletedAt)")
@@ -108,7 +108,7 @@ class CatalogValidationAndServiceTest {
         .setParameter("total", quantity * 200)
         .setParameter("createdAt", createdAt)
         .setParameter("deletedAt", deletedAt)
-        .executeUpdate();
+        .execute();
   }
 
   @Test

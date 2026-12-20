@@ -53,27 +53,28 @@ class DrinkEntryNegativeGuardTest {
   @Transactional
   void cleanupTestData() {
     if (!createdUserIds.isEmpty()) {
-      em.createNativeQuery(
+      em.createNativeStatement(
               "DELETE FROM activity_log WHERE actor_user_id IN (:ids) OR target_user_id IN (:ids)")
           .setParameter("ids", createdUserIds)
-          .executeUpdate();
-      em.createNativeQuery(
+          .execute();
+      em.createNativeStatement(
               "DELETE FROM drink_entry WHERE target_user_id IN (:ids) OR actor_user_id IN (:ids)")
           .setParameter("ids", createdUserIds)
-          .executeUpdate();
-      em.createNativeQuery("DELETE FROM invoice WHERE user_id IN (:ids) OR created_by IN (:ids)")
+          .execute();
+      em.createNativeStatement(
+              "DELETE FROM invoice WHERE user_id IN (:ids) OR created_by IN (:ids)")
           .setParameter("ids", createdUserIds)
-          .executeUpdate();
+          .execute();
     }
     if (!createdDrinkIds.isEmpty()) {
-      em.createNativeQuery("DELETE FROM drink WHERE id IN (:ids)")
+      em.createNativeStatement("DELETE FROM drink WHERE id IN (:ids)")
           .setParameter("ids", createdDrinkIds)
-          .executeUpdate();
+          .execute();
     }
     if (!createdUserIds.isEmpty()) {
-      em.createNativeQuery("DELETE FROM app_user WHERE id IN (:ids)")
+      em.createNativeStatement("DELETE FROM app_user WHERE id IN (:ids)")
           .setParameter("ids", createdUserIds)
-          .executeUpdate();
+          .execute();
     }
   }
 
@@ -89,10 +90,10 @@ class DrinkEntryNegativeGuardTest {
                     .getSingleResult())
             .longValue();
     for (String role : roles) {
-      em.createNativeQuery("INSERT INTO app_user_role (user_id, role) VALUES (:userId, :role)")
+      em.createNativeStatement("INSERT INTO app_user_role (user_id, role) VALUES (:userId, :role)")
           .setParameter("userId", userId)
           .setParameter("role", role)
-          .executeUpdate();
+          .execute();
     }
     createdUserIds.add(userId);
     return userId;

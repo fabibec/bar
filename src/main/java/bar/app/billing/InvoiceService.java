@@ -134,10 +134,11 @@ public class InvoiceService {
       em.flush();
 
       List<Long> entryIds = userEntries.stream().map(EntryRow::id).toList();
-      em.createNativeQuery("UPDATE drink_entry SET invoice_id = :invoiceId WHERE id IN (:entryIds)")
+      em.createNativeStatement(
+              "UPDATE drink_entry SET invoice_id = :invoiceId WHERE id IN (:entryIds)")
           .setParameter("invoiceId", invoice.id)
           .setParameter("entryIds", entryIds)
-          .executeUpdate();
+          .execute();
 
       activityLogWriter.record(
           "INVOICE",
@@ -352,9 +353,9 @@ public class InvoiceService {
     invoice.voidedBy = actorUserId;
 
     int unlinked =
-        em.createNativeQuery("UPDATE drink_entry SET invoice_id = NULL WHERE invoice_id = :id")
+        em.createNativeStatement("UPDATE drink_entry SET invoice_id = NULL WHERE invoice_id = :id")
             .setParameter("id", invoiceId)
-            .executeUpdate();
+            .execute();
     em.flush();
 
     activityLogWriter.record(

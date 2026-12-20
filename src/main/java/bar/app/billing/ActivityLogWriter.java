@@ -24,7 +24,7 @@ public class ActivityLogWriter {
       String summary,
       String metadataJson,
       String source) {
-    em.createNativeQuery(
+    em.createNativeStatement(
             "INSERT INTO activity_log "
                 + "(category, action, actor_user_id, target_user_id, summary, metadata_json, "
                 + "source, created_at) "
@@ -38,6 +38,6 @@ public class ActivityLogWriter {
         .setParameter("metadataJson", metadataJson)
         .setParameter("source", source == null ? "APP" : source)
         .setParameter("createdAt", Instant.now())
-        .executeUpdate();
+        .execute();
   }
 }

@@ -39,17 +39,17 @@ class InvoiceLifecycleTest {
   @Transactional
   void setupUsersAndResetData() {
     String suffix = UUID.randomUUID().toString().substring(0, 8);
-    em.createNativeQuery("DELETE FROM email_outbox").executeUpdate();
-    em.createNativeQuery("DELETE FROM payment").executeUpdate();
-    em.createNativeQuery("DELETE FROM drink_entry").executeUpdate();
-    em.createNativeQuery("DELETE FROM invoice").executeUpdate();
-    em.createNativeQuery("DELETE FROM activity_log").executeUpdate();
-    em.createNativeQuery(
+    em.createNativeStatement("DELETE FROM email_outbox").execute();
+    em.createNativeStatement("DELETE FROM payment").execute();
+    em.createNativeStatement("DELETE FROM drink_entry").execute();
+    em.createNativeStatement("DELETE FROM invoice").execute();
+    em.createNativeStatement("DELETE FROM activity_log").execute();
+    em.createNativeStatement(
             "UPDATE bar_settings SET bar_name = 'Die Bar', paypal_me_template = '', iban = '', "
                 + "account_holder = '', invoice_due_days = 14, email_from_name = 'Die Bar Kasse', "
                 + "email_intro = 'Hier ist deine aktuelle Getränkeabrechnung.', kiosk_pin_hash = NULL "
                 + "WHERE id = 1")
-        .executeUpdate();
+        .execute();
 
     adminId =
         insertUser(
@@ -77,10 +77,10 @@ class InvoiceLifecycleTest {
                     .getSingleResult())
             .longValue();
     for (String role : roles) {
-      em.createNativeQuery("INSERT INTO app_user_role (user_id, role) VALUES (:userId, :role)")
+      em.createNativeStatement("INSERT INTO app_user_role (user_id, role) VALUES (:userId, :role)")
           .setParameter("userId", userId)
           .setParameter("role", role)
-          .executeUpdate();
+          .execute();
     }
     return userId;
   }

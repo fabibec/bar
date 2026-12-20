@@ -105,10 +105,10 @@ class ZitadelSessionAuthTest {
     if (securityLogger != null && logHandler != null) {
       securityLogger.removeHandler(logHandler);
     }
-    em.createNativeQuery(
+    em.createNativeStatement(
             "DELETE FROM app_user_role WHERE user_id IN (SELECT id FROM app_user WHERE oidc_sub LIKE 'zit-%')")
-        .executeUpdate();
-    em.createNativeQuery("DELETE FROM app_user WHERE oidc_sub LIKE 'zit-%'").executeUpdate();
+        .execute();
+    em.createNativeStatement("DELETE FROM app_user WHERE oidc_sub LIKE 'zit-%'").execute();
   }
 
   public static class ZitadelModeProfile implements QuarkusTestProfile {
