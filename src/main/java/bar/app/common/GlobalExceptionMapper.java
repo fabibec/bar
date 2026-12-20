@@ -10,15 +10,19 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 import java.util.stream.Collectors;
 import org.jboss.logging.Logger;
 import org.jboss.resteasy.reactive.server.spi.AsyncExceptionMapperContext;
 import org.jboss.resteasy.reactive.server.spi.ResteasyReactiveAsyncExceptionMapper;
 
+// ExceptionMapper is redundant for javac (the async mapper extends it), but Quarkus discovers
+// exception mappers at build time via directly declared interfaces. Removing it unregisters
+// this mapper and turns 401/403/404 responses into 500s.
 @Provider
 public class GlobalExceptionMapper
-    implements ResteasyReactiveAsyncExceptionMapper<Throwable> {
+    implements ExceptionMapper<Throwable>, ResteasyReactiveAsyncExceptionMapper<Throwable> {
 
   private static final Logger LOG = Logger.getLogger(GlobalExceptionMapper.class);
 
