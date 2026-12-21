@@ -1,13 +1,20 @@
-# Production deploy (bar.f-becker.dev)
+# Deploy (bar.f-becker.dev + bar-test.f-becker.dev)
 
-Server path: `~/containers/bar/app` (`compose.yml`, `.env`, `wireguard/`, `data/postgres/`).
+One `compose.yml` serves both instances; only `.env` differs.
+
+| Instance | Server path | `BAR_PREFIX` | `BAR_IMAGE_TAG` | `BAR_HOST` | Built from |
+|---|---|---|---|---|---|
+| prod | `~/containers/bar/app` | `bar` | `latest` | `bar.f-becker.dev` | `main` |
+| test | `~/containers/bar/test` | `bar-test` | `dev` | `bar-test.f-becker.dev` | `dev` |
+
+Each instance has its own DB (`data/postgres/`), DB password, `wireguard/` and Zitadel service token.
 
 ## How updates ship
-Push to `main` → GitHub Actions builds the native image → pushes `ghcr.io/fabibec/bar:latest`
-→ calls the Watchtower HTTP API → Watchtower restarts `bar-app` (label-enabled).
-`bar-db` is not watched; bump the image manually.
+Push to `main` or `dev` → GitHub Actions builds the native image → pushes `:main`/`:dev`
+(`main` also gets `:latest` and a date tag) → calls the Watchtower HTTP API → Watchtower
+restarts the label-enabled app containers whose tag changed. DB containers are not watched.
 
-## First setup
+## First setup (shown for prod; for test use `bar/test` and the values from the table)
 ```sh
 mkdir -p ~/containers/bar/app/{data,wireguard} && cd ~/containers/bar/app
 cp <repo>/deploy/compose.yml . && cp <repo>/deploy/.env.example .env && chmod 600 .env

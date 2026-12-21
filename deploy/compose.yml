@@ -1,12 +1,13 @@
-# Production stack for bar.f-becker.dev. Lives on the server in ~/containers/bar/app.
+# Bar stack, used for every instance (prod: ~/containers/bar/app, test: ~/containers/bar/test).
+# Instances differ only via .env: BAR_PREFIX (project/container/router names), BAR_IMAGE_TAG, BAR_HOST.
 # Requires the external `proxy` network (Traefik) and Watchtower with label filtering.
-name: bar
+name: ${BAR_PREFIX:-bar}
 
 services:
   db:
     # Pinned to the PG major; deliberately not watched by Watchtower (major upgrades need pg_upgrade).
     image: timescale/timescaledb:latest-pg17
-    container_name: bar-db
+    container_name: ${BAR_PREFIX:-bar}-db
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:-bar}
@@ -34,8 +35,8 @@ services:
           pids: 100
 
   app:
-    image: ghcr.io/fabibec/bar:latest
-    container_name: bar-app
+    image: ghcr.io/fabibec/bar:${BAR_IMAGE_TAG:-latest}
+    container_name: ${BAR_PREFIX:-bar}-app
     restart: unless-stopped
     depends_on:
       db:
@@ -64,16 +65,17 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
+    # List syntax on purpose: compose interpolates values but not mapping keys.
     labels:
-      traefik.enable: "true"
-      traefik.docker.network: proxy
-      traefik.http.routers.bar-app-secure.rule: "Host(`${BAR_HOST:-bar.f-becker.dev}`)"
-      traefik.http.routers.bar-app-secure.entrypoints: websecure
-      traefik.http.routers.bar-app-secure.service: bar-app
-      traefik.http.routers.bar-app-secure.tls: "true"
-      traefik.http.routers.bar-app-secure.tls.certresolver: le
-      traefik.http.services.bar-app.loadbalancer.server.port: "8080"
-      com.centurylinklabs.watchtower.enable: "true"
+      - "traefik.enable=true"
+      - "traefik.docker.network=proxy"
+      - "traefik.http.routers.${BAR_PREFIX:-bar}-app-secure.rule=Host(`${BAR_HOST:-bar.f-becker.dev}`)"
+      - "traefik.http.routers.${BAR_PREFIX:-bar}-app-secure.entrypoints=websecure"
+      - "traefik.http.routers.${BAR_PREFIX:-bar}-app-secure.service=${BAR_PREFIX:-bar}-app"
+      - "traefik.http.routers.${BAR_PREFIX:-bar}-app-secure.tls=true"
+      - "traefik.http.routers.${BAR_PREFIX:-bar}-app-secure.tls.certresolver=le"
+      - "traefik.http.services.${BAR_PREFIX:-bar}-app.loadbalancer.server.port=8080"
+      - "com.centurylinklabs.watchtower.enable=true"
     deploy:
       resources:
         limits:
