@@ -26,15 +26,11 @@ import org.junit.jupiter.api.Test;
 class AuthRbacSecurityTest {
 
   private static AppConfig stubConfig(String mode, String bootstrapAdminEmail) {
-    return stubConfig(mode, bootstrapAdminEmail, null, null, null);
+    return stubConfig(mode, bootstrapAdminEmail, null, null);
   }
 
   private static AppConfig stubConfig(
-      String mode,
-      String bootstrapAdminEmail,
-      String serviceToken,
-      String googleIdpId,
-      String appleIdpId) {
+      String mode, String bootstrapAdminEmail, String serviceToken, String googleIdpId) {
     AppConfig.Auth auth =
         (AppConfig.Auth)
             Proxy.newProxyInstance(
@@ -51,7 +47,6 @@ class AuthRbacSecurityTest {
                       case "zitadelServiceToken" -> Optional.ofNullable(serviceToken);
                       case "zitadelOrgId" -> Optional.empty();
                       case "zitadelGoogleIdpId" -> Optional.ofNullable(googleIdpId);
-                      case "zitadelAppleIdpId" -> Optional.ofNullable(appleIdpId);
                       case "publicUrl" -> Optional.empty();
                       case "sessionLifetimeSeconds" -> 604800;
                       default -> throw new UnsupportedOperationException(method.getName());
@@ -188,7 +183,7 @@ class AuthRbacSecurityTest {
   @Test
   void configResourceExposesOnlyPublicFields() {
     ConfigResource withoutToken =
-        new ConfigResource(stubConfig("zitadel", "secret-admin@example.org", null, "g-id", "a-id"));
+        new ConfigResource(stubConfig("zitadel", "secret-admin@example.org", null, "g-id"));
     ConfigDTO dtoNoToken = withoutToken.getConfig();
     assertEquals("zitadel", dtoNoToken.authMode());
     assertEquals("https://auth.example.org", dtoNoToken.zitadelIssuer());
@@ -199,35 +194,26 @@ class AuthRbacSecurityTest {
     assertFalse(dtoNoToken.passwordLoginEnabled());
     assertFalse(dtoNoToken.registrationEnabled());
     assertFalse(dtoNoToken.googleLoginEnabled());
-    assertFalse(dtoNoToken.appleLoginEnabled());
 
     ConfigResource full =
         new ConfigResource(
             stubConfig(
-                "zitadel",
-                "secret-admin@example.org",
-                "super-secret-pat",
-                "google-idp-999",
-                "apple-idp-888"));
+                "zitadel", "secret-admin@example.org", "super-secret-pat", "google-idp-999"));
     ConfigDTO dtoFull = full.getConfig();
     assertTrue(dtoFull.passwordLoginEnabled());
     assertTrue(dtoFull.registrationEnabled());
     assertTrue(dtoFull.googleLoginEnabled());
-    assertTrue(dtoFull.appleLoginEnabled());
     String serialized = dtoFull.toString();
     assertFalse(serialized.contains("super-secret-pat"));
     assertFalse(serialized.contains("google-idp-999"));
-    assertFalse(serialized.contains("apple-idp-888"));
     assertFalse(serialized.contains("secret-admin@example.org"));
 
     ConfigResource devMode =
-        new ConfigResource(
-            stubConfig("dev", null, "super-secret-pat", "google-idp-999", "apple-idp-888"));
+        new ConfigResource(stubConfig("dev", null, "super-secret-pat", "google-idp-999"));
     ConfigDTO dtoDev = devMode.getConfig();
     assertFalse(dtoDev.passwordLoginEnabled());
     assertFalse(dtoDev.registrationEnabled());
     assertFalse(dtoDev.googleLoginEnabled());
-    assertFalse(dtoDev.appleLoginEnabled());
   }
 
   @Test

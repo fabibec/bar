@@ -143,7 +143,8 @@ public class ZitadelSessionService {
     String password = validateLoginPassword(rawPassword);
     int lifetime = appConfig.auth().sessionLifetimeSeconds();
 
-    SessionCredentials creds = client.createPasswordSession(identifier, password, lifetime);
+    SessionCredentials creds =
+        client.createPasswordSession(resolveLoginName(identifier), password, lifetime);
     ValidatedSession validated =
         client
             .validateSession(creds.sessionId(), creds.sessionToken())
@@ -526,11 +527,21 @@ public class ZitadelSessionService {
     }
   }
 
+  /**
+   * Zitadel's session check does not resolve email addresses to users on every instance, so an
+   * email identifier is mapped to the owning user's login name first. Unknown or ambiguous emails
+   * fall through unchanged and fail the session check as invalid credentials.
+   */
+  private String resolveLoginName(String identifier) {
+    if (!identifier.contains("@")) {
+      return identifier;
+    }
+    return client.findLoginNameByEmail(identifier).orElse(identifier);
+  }
+
   private String resolveIdpId(String provider) {
     Optional<String> idpIdOpt =
-        "google".equals(provider)
-            ? appConfig.auth().zitadelGoogleIdpId()
-            : appConfig.auth().zitadelAppleIdpId();
+        "google".equals(provider) ? appConfig.auth().zitadelGoogleIdpId() : Optional.empty();
     String idpId = idpIdOpt != null ? idpIdOpt.orElse("").trim() : "";
     if (idpId.isEmpty() || !isSafeId(idpId)) {
       throw AppException.badRequest(
@@ -746,10 +757,10 @@ public class ZitadelSessionService {
   }
 
   private static String validateProvider(String rawProvider) {
-    if ("google".equals(rawProvider) || "apple".equals(rawProvider)) {
+    if ("google".equals(rawProvider)) {
       return rawProvider;
     }
-    throw AppException.badRequest("invalid_provider", "Anbieter muss 'google' oder 'apple' sein");
+    throw AppException.badRequest("invalid_provider", "Anbieter muss 'google' sein");
   }
 
   private static boolean isSafeId(String value) {

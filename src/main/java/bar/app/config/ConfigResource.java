@@ -27,7 +27,6 @@ public class ConfigResource {
     boolean issuerPresent = isPresent(auth.zitadelIssuer());
     boolean serviceTokenPresent = isPresent(auth.zitadelServiceToken());
     boolean googleIdpIdPresent = isPresent(auth.zitadelGoogleIdpId());
-    boolean appleIdpIdPresent = isPresent(auth.zitadelAppleIdpId());
     boolean sessionApiReady = "zitadel".equals(auth.mode()) && issuerPresent && serviceTokenPresent;
 
     return new ConfigDTO(
@@ -38,8 +37,7 @@ public class ConfigResource {
         appConfig.barName(),
         sessionApiReady,
         sessionApiReady,
-        sessionApiReady && googleIdpIdPresent,
-        sessionApiReady && appleIdpIdPresent);
+        sessionApiReady && googleIdpIdPresent);
   }
 
   private static boolean isPresent(Optional<String> value) {

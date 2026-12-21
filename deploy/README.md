@@ -30,7 +30,7 @@ Check: `curl -s https://bar.f-becker.dev/api/config` (login flags are false unti
    It alone covers sessions, user creation and IdP intents. Org roles are not enough:
    `ORG_USER_MANAGER` lacks `session.write`, so logins would fail.
 4. Org login settings: enable username/password and user registration.
-5. Optional: add Google/Apple identity providers; copy their IDs → `ZITADEL_GOOGLE_IDP_ID` / `ZITADEL_APPLE_IDP_ID`.
+5. Optional: add the Google identity provider; copy its ID → `ZITADEL_GOOGLE_IDP_ID`.
 6. Set `BOOTSTRAP_ADMIN_EMAIL` to your login email, then `docker compose up -d app`.
 
 ## SMTP

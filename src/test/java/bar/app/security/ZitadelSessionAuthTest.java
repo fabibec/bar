@@ -3,6 +3,7 @@ package bar.app.security;
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasKey;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -69,7 +70,6 @@ class ZitadelSessionAuthTest {
 
   private static final String SERVICE_TOKEN = "zitadel-pat-ultra-secret-987654321";
   private static final String GOOGLE_IDP_ID = "idp-google-secret-111";
-  private static final String APPLE_IDP_ID = "idp-apple-secret-222";
   private static final String ORG_ID = "org-bar-777";
   private static final String PUBLIC_URL = "https://bar.example.test";
   private static final String BOOTSTRAP_ADMIN_EMAIL = "boss-admin@example.test";
@@ -117,7 +117,6 @@ class ZitadelSessionAuthTest {
           "app.auth.zitadel-service-token", SERVICE_TOKEN,
           "app.auth.zitadel-org-id", ORG_ID,
           "app.auth.zitadel-google-idp-id", GOOGLE_IDP_ID,
-          "app.auth.zitadel-apple-idp-id", APPLE_IDP_ID,
           "app.auth.public-url", PUBLIC_URL,
           "app.auth.bootstrap-admin-email", BOOTSTRAP_ADMIN_EMAIL,
           "app.auth.session-lifetime-seconds", "604800",
@@ -131,6 +130,7 @@ class ZitadelSessionAuthTest {
     private static final Map<String, MockUser> USERS_BY_ID = new ConcurrentHashMap<>();
     private static final Map<String, MockUser> USERS_BY_EMAIL = new ConcurrentHashMap<>();
     private static final Map<String, MockSession> SESSIONS = new ConcurrentHashMap<>();
+    static final AtomicInteger SEARCH_REQUESTS = new AtomicInteger();
     private static final Map<String, MockIdpIntent> IDP_INTENTS = new ConcurrentHashMap<>();
     private static final AtomicInteger VALIDATE_SESSION_CALLS = new AtomicInteger();
     private static final AtomicInteger TERMINATE_SESSION_CALLS = new AtomicInteger();
@@ -174,6 +174,7 @@ class ZitadelSessionAuthTest {
       USERS_BY_ID.clear();
       USERS_BY_EMAIL.clear();
       SESSIONS.clear();
+      SEARCH_REQUESTS.set(0);
       IDP_INTENTS.clear();
       VALIDATE_SESSION_CALLS.set(0);
       TERMINATE_SESSION_CALLS.set(0);
@@ -241,6 +242,8 @@ class ZitadelSessionAuthTest {
         handleValidateSession(exchange, path);
       } else if ("DELETE".equals(method) && path.startsWith("/v2/sessions/")) {
         handleDeleteSession(exchange, path, rawBody);
+      } else if ("POST".equals(method) && "/v2/users".equals(path)) {
+        handleSearchUsers(exchange, rawBody);
       } else if ("POST".equals(method) && "/v2/users/human".equals(path)) {
         handleCreateHumanUser(exchange, rawBody);
       } else if ("GET".equals(method) && path.startsWith("/v2/users/")) {
@@ -254,6 +257,27 @@ class ZitadelSessionAuthTest {
       }
     }
 
+    private static void handleSearchUsers(HttpExchange exchange, String rawBody)
+        throws IOException {
+      SEARCH_REQUESTS.incrementAndGet();
+      JsonNode emailQuery = MAPPER.readTree(rawBody).path("queries").path(0).path("emailQuery");
+      String email = emailQuery.path("emailAddress").asString("");
+      List<Map<String, Object>> result =
+          USERS_BY_ID.values().stream()
+              .filter(u -> u.email().equalsIgnoreCase(email))
+              .map(u ->
+                  Map.<String, Object>of(
+                      "userId", u.userId(),
+                      "username", u.username(),
+                      "preferredLoginName", u.username()))
+              .toList();
+      writeJson(
+          exchange,
+          200,
+          Map.of(
+              "details", Map.of("totalResult", String.valueOf(result.size())), "result", result));
+    }
+
     private static void handleCreateSession(HttpExchange exchange, String rawBody)
         throws IOException {
       JsonNode root = MAPPER.readTree(rawBody);
@@ -263,11 +287,10 @@ class ZitadelSessionAuthTest {
       if (checks.has("password")) {
         String loginName = userCheck.path("loginName").asString("");
         String password = checks.path("password").path("password").asString("");
+        // Like the production instance: session checks resolve usernames, not email addresses.
         MockUser matched =
             USERS_BY_ID.values().stream()
-                .filter(u ->
-                    u.email().equalsIgnoreCase(loginName)
-                        || u.username().equalsIgnoreCase(loginName))
+                .filter(u -> u.username().equalsIgnoreCase(loginName))
                 .findFirst()
                 .orElse(null);
         if (matched == null) {
@@ -563,11 +586,56 @@ class ZitadelSessionAuthTest {
             .body("passwordLoginEnabled", equalTo(true))
             .body("registrationEnabled", equalTo(true))
             .body("googleLoginEnabled", equalTo(true))
-            .body("appleLoginEnabled", equalTo(true))
+            .body("$", not(hasKey("appleLoginEnabled")))
             .extract()
             .asString();
 
-    assertNoSecretsInText(body, SERVICE_TOKEN, GOOGLE_IDP_ID, APPLE_IDP_ID, BOOTSTRAP_ADMIN_EMAIL);
+    assertNoSecretsInText(body, SERVICE_TOKEN, GOOGLE_IDP_ID, BOOTSTRAP_ADMIN_EMAIL);
+  }
+
+  @Test
+  void emailLoginResolvesLoginNameViaUserSearchWhileUsernameLoginSkipsIt() {
+    MockZitadelServerResource.seedUser(
+        new MockZitadelServerResource.MockUser(
+            "zit-erika-01",
+            "erika",
+            "Erika.Mail@Example.test",
+            "ErikaPass!123",
+            "Erika",
+            "Muster",
+            "Erika Muster",
+            null,
+            null));
+
+    given()
+        .contentType(ContentType.JSON)
+        .body(Map.of("identifier", "erika", "password", "ErikaPass!123"))
+        .when()
+        .post("/api/auth/login")
+        .then()
+        .statusCode(200);
+    assertEquals(0, MockZitadelServerResource.SEARCH_REQUESTS.get());
+
+    given()
+        .contentType(ContentType.JSON)
+        .body(Map.of("identifier", "erika.mail@example.test", "password", "ErikaPass!123"))
+        .when()
+        .post("/api/auth/login")
+        .then()
+        .statusCode(200)
+        .body("email", equalTo("Erika.Mail@Example.test"));
+    assertEquals(1, MockZitadelServerResource.SEARCH_REQUESTS.get());
+
+    given()
+        .contentType(ContentType.JSON)
+        .body(Map.of("identifier", "erika.mail@example.test", "password", "WrongPass!123"))
+        .when()
+        .post("/api/auth/login")
+        .then()
+        .statusCode(401)
+        .body("error.code", equalTo("invalid_credentials"));
+
+    assertNoSecretsInText(logHandler.joinedLogs(), "erika.mail@example.test", "ErikaPass!123");
   }
 
   @Test
@@ -870,7 +938,7 @@ class ZitadelSessionAuthTest {
   }
 
   @Test
-  void googleAndAppleIdpIntentStartAndCallbacksCoverExistingNewAppleFallbackAccountExistsAndCsrf() {
+  void idpIntentStartAndCallbacksCoverExistingNewWithoutNameAccountExistsAndCsrf() {
     // 1. Start Google IDP intent
     Response startGoogle =
         given()
@@ -958,12 +1026,21 @@ class ZitadelSessionAuthTest {
         .statusCode(200)
         .body("email", equalTo("guser@example.test"));
 
-    // 4. Start Apple IDP intent + callback for new user WITHOUT givenName/familyName (Apple
-    // fallback!)
-    Response startApple =
+    // 4. Apple is no longer a supported provider
+    given()
+        .contentType(ContentType.JSON)
+        .body(Map.of("provider", "apple"))
+        .when()
+        .post("/api/auth/idp/start")
+        .then()
+        .statusCode(400)
+        .body("error.code", equalTo("invalid_provider"));
+
+    // 5. New Google user WITHOUT givenName/familyName/displayName -> name fallback
+    Response startNew =
         given()
             .contentType(ContentType.JSON)
-            .body(Map.of("provider", "apple"))
+            .body(Map.of("provider", "google"))
             .when()
             .post("/api/auth/idp/start")
             .then()
@@ -971,29 +1048,29 @@ class ZitadelSessionAuthTest {
             .body("authUrl", containsString("https://idp.example.test/authorize"))
             .extract()
             .response();
-    String appleState = startApple.getCookie(ZitadelSessionService.IDP_STATE_COOKIE_NAME);
+    String newState = startNew.getCookie(ZitadelSessionService.IDP_STATE_COOKIE_NAME);
 
     MockZitadelServerResource.seedIdpIntent(
         new MockZitadelServerResource.MockIdpIntent(
-            "intent-apple-new",
-            "intent-tok-apple-secret",
+            "intent-new-noname",
+            "intent-tok-new-secret",
             null, // new user
-            APPLE_IDP_ID,
-            "apple-sub-001",
-            "private.relay@privaterelay.appleid.com",
-            "private.relay@privaterelay.appleid.com",
-            null, // Apple omits givenName
-            null, // Apple omits familyName
-            null)); // Apple omits displayName
+            GOOGLE_IDP_ID,
+            "g-sub-new",
+            "noname.user@example.test",
+            "noname.user@example.test",
+            null, // no givenName
+            null, // no familyName
+            null)); // no displayName
 
-    Response appleCb =
+    Response newCb =
         given()
             .redirects()
             .follow(false)
-            .cookie(ZitadelSessionService.IDP_STATE_COOKIE_NAME, appleState)
-            .queryParam("state", appleState)
-            .queryParam("id", "intent-apple-new")
-            .queryParam("token", "intent-tok-apple-secret")
+            .cookie(ZitadelSessionService.IDP_STATE_COOKIE_NAME, newState)
+            .queryParam("state", newState)
+            .queryParam("id", "intent-new-noname")
+            .queryParam("token", "intent-tok-new-secret")
             .when()
             .get("/api/auth/idp/callback")
             .then()
@@ -1002,17 +1079,17 @@ class ZitadelSessionAuthTest {
             .extract()
             .response();
 
-    String appleSessionCookie = appleCb.getCookie(ZitadelSessionService.SESSION_COOKIE_NAME);
-    assertNotNull(appleSessionCookie);
+    String newSessionCookie = newCb.getCookie(ZitadelSessionService.SESSION_COOKIE_NAME);
+    assertNotNull(newSessionCookie);
     given()
-        .cookie(ZitadelSessionService.SESSION_COOKIE_NAME, appleSessionCookie)
+        .cookie(ZitadelSessionService.SESSION_COOKIE_NAME, newSessionCookie)
         .when()
         .get("/api/me")
         .then()
         .statusCode(200)
-        .body("email", equalTo("private.relay@privaterelay.appleid.com"));
+        .body("email", equalTo("noname.user@example.test"));
 
-    // 5. Callback where email already belongs to an existing account -> NO auto-merge!
+    // 6. Callback where email already belongs to an existing account -> NO auto-merge!
     MockZitadelServerResource.seedIdpIntent(
         new MockZitadelServerResource.MockIdpIntent(
             "intent-conflict",
@@ -1030,8 +1107,8 @@ class ZitadelSessionAuthTest {
         given()
             .redirects()
             .follow(false)
-            .cookie(ZitadelSessionService.IDP_STATE_COOKIE_NAME, appleState)
-            .queryParam("state", appleState)
+            .cookie(ZitadelSessionService.IDP_STATE_COOKIE_NAME, newState)
+            .queryParam("state", newState)
             .queryParam("id", "intent-conflict")
             .queryParam("token", "intent-tok-conflict-secret")
             .when()
@@ -1043,12 +1120,12 @@ class ZitadelSessionAuthTest {
             .response();
     assertNull(conflictCb.getCookie(ZitadelSessionService.SESSION_COOKIE_NAME));
 
-    // 6. Cancelled callback
+    // 7. Cancelled callback
     given()
         .redirects()
         .follow(false)
-        .cookie(ZitadelSessionService.IDP_STATE_COOKIE_NAME, appleState)
-        .queryParam("state", appleState)
+        .cookie(ZitadelSessionService.IDP_STATE_COOKIE_NAME, newState)
+        .queryParam("state", newState)
         .queryParam("error", "cancelled")
         .when()
         .get("/api/auth/idp/callback")
@@ -1060,7 +1137,7 @@ class ZitadelSessionAuthTest {
         logHandler.joinedLogs(),
         SERVICE_TOKEN,
         "intent-tok-existing-secret",
-        "intent-tok-apple-secret",
+        "intent-tok-new-secret",
         "intent-tok-conflict-secret");
   }
 
@@ -1229,6 +1306,11 @@ class ZitadelSessionAuthTest {
           }
 
           @Override
+          public Optional<String> findLoginNameByEmail(String email) {
+            return Optional.empty();
+          }
+
+          @Override
           public String createHumanUser(CreateHumanUserCommand command) {
             return "zit-cache-u1";
           }
@@ -1310,7 +1392,6 @@ class ZitadelSessionAuthTest {
                       case "zitadelServiceToken" -> Optional.of(SERVICE_TOKEN);
                       case "zitadelOrgId" -> Optional.of(ORG_ID);
                       case "zitadelGoogleIdpId" -> Optional.of(GOOGLE_IDP_ID);
-                      case "zitadelAppleIdpId" -> Optional.of(APPLE_IDP_ID);
                       case "publicUrl" -> Optional.of(PUBLIC_URL);
                       case "sessionLifetimeSeconds" -> 604800;
                       default -> throw new UnsupportedOperationException(method.getName());

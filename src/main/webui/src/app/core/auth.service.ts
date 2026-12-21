@@ -147,7 +147,6 @@ export class AuthService {
   readonly googleLoginEnabled = computed<boolean>(
     () => this._config()?.googleLoginEnabled ?? false,
   );
-  readonly appleLoginEnabled = computed<boolean>(() => this._config()?.appleLoginEnabled ?? false);
 
   async initialize(): Promise<void> {
     if (this._initialized()) {
@@ -271,7 +270,7 @@ export class AuthService {
   }
 
   async startIdpLogin(provider: IdpProvider): Promise<boolean> {
-    if (provider !== 'google' && provider !== 'apple') {
+    if (provider !== 'google') {
       this._authError.set('Unbekannter Anmeldeanbieter.');
       return false;
     }

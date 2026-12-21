@@ -8,5 +8,4 @@ public record ConfigDTO(
     String barName,
     boolean passwordLoginEnabled,
     boolean registrationEnabled,
-    boolean googleLoginEnabled,
-    boolean appleLoginEnabled) {}
+    boolean googleLoginEnabled) {}

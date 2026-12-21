@@ -264,8 +264,6 @@ export class AppShellComponent {
   protected async onLogout(): Promise<void> {
     this.profileOpen.set(false);
     await this.auth.logout();
-    if (this.auth.authMode() !== 'zitadel') {
-      await this.router.navigateByUrl('/login');
-    }
+    await this.router.navigateByUrl('/login');
   }
 }

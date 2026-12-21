@@ -16,7 +16,6 @@ const ZITADEL_CONFIG: AppConfigDto = {
   passwordLoginEnabled: true,
   registrationEnabled: true,
   googleLoginEnabled: true,
-  appleLoginEnabled: true,
 };
 
 const DEV_CONFIG: AppConfigDto = {
@@ -136,24 +135,21 @@ describe('LoginComponent', () => {
       await setup({ config: ZITADEL_CONFIG });
     });
 
-    it('renders login and register tabs, Apple/Google social buttons, and password form', () => {
+    it('renders login and register tabs, Google social button, and password form', () => {
       const tabs = Array.from(el().querySelectorAll<HTMLButtonElement>('button[role="tab"]')).map(
         (b) => b.textContent?.trim(),
       );
       expect(tabs).toEqual(['Anmelden', 'Registrieren']);
-      expect(el().querySelector('[data-testid="login-apple-btn"]')).not.toBeNull();
+      expect(el().querySelector('[data-testid="login-apple-btn"]')).toBeNull();
+      expect(el().textContent).not.toContain('Apple');
       expect(el().querySelector('[data-testid="login-google-btn"]')).not.toBeNull();
       expect(el().querySelector('[data-testid="login-identifier"]')).not.toBeNull();
       expect(el().querySelector('[data-testid="login-password"]')).not.toBeNull();
       expect(el().textContent).toContain('Oder mit E-Mail');
     });
 
-    it('triggers startIdpLogin for Apple and Google buttons', async () => {
+    it('triggers startIdpLogin for the Google button', async () => {
       const idpSpy = vi.spyOn(auth, 'startIdpLogin').mockResolvedValue(true);
-
-      el().querySelector<HTMLButtonElement>('[data-testid="login-apple-btn"]')?.click();
-      await fixture.whenStable();
-      expect(idpSpy).toHaveBeenCalledWith('apple');
 
       el().querySelector<HTMLButtonElement>('[data-testid="login-google-btn"]')?.click();
       await fixture.whenStable();
@@ -277,9 +273,6 @@ describe('LoginComponent', () => {
       expect(el().querySelector('[data-testid="dev-preview-notice"]')?.textContent).toContain(
         'APP_AUTH_MODE=zitadel',
       );
-      expect(
-        el().querySelector<HTMLButtonElement>('[data-testid="login-apple-btn"]')?.disabled,
-      ).toBe(true);
       expect(
         el().querySelector<HTMLButtonElement>('[data-testid="login-google-btn"]')?.disabled,
       ).toBe(true);

@@ -196,6 +196,36 @@ public class HttpZitadelSessionClient implements ZitadelSessionClient {
   }
 
   @Override
+  public Optional<String> findLoginNameByEmail(String email) {
+    Map<String, Object> emailQuery =
+        Map.of("emailAddress", email, "method", "TEXT_QUERY_METHOD_EQUALS_IGNORE_CASE");
+    Map<String, Object> body =
+        Map.of(
+            "query", Map.of("limit", 2),
+            "queries", List.of(Map.of("emailQuery", emailQuery)));
+    HttpResponse<String> response = sendJson("POST", "/v2/users", body, "search_user_by_email");
+    int status = response.statusCode();
+    if (status < 200 || status >= 300) {
+      LOG.warnf(
+          "component=zitadel_client op=search_user_by_email status=upstream_err http=%d", status);
+      throw upstreamUnavailable();
+    }
+    JsonNode result = parseJsonOrThrow(response.body(), "search_user_by_email").path("result");
+    if (!result.isArray() || result.size() != 1) {
+      LOG.infof(
+          "component=zitadel_client op=search_user_by_email status=no_unique_match matches=%d",
+          result.isArray() ? result.size() : 0);
+      return Optional.empty();
+    }
+    JsonNode user = result.get(0);
+    String loginName = readOptionalString(user, "preferredLoginName");
+    if (loginName == null) {
+      loginName = readOptionalString(user, "username");
+    }
+    return Optional.ofNullable(loginName);
+  }
+
+  @Override
   public ZitadelUserProfile getUser(String userId) {
     String safeUserId = validateSafeId(userId, "userId");
     HttpResponse<String> response = sendGet("/v2/users/" + safeUserId, "get_user");

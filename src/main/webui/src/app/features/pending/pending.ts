@@ -93,8 +93,6 @@ export class PendingComponent {
 
   protected async logout(): Promise<void> {
     await this.auth.logout();
-    if (this.auth.authMode() !== 'zitadel') {
-      await this.router.navigateByUrl('/login');
-    }
+    await this.router.navigateByUrl('/login');
   }
 }

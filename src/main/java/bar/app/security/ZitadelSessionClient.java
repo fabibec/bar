@@ -63,6 +63,12 @@ public interface ZitadelSessionClient {
 
   ZitadelUserProfile getUser(String userId);
 
+  /**
+   * Resolves the login name of the single user owning {@code email}. Empty when no user or more
+   * than one user matches, so ambiguous addresses never pick an account.
+   */
+  Optional<String> findLoginNameByEmail(String email);
+
   String createHumanUser(CreateHumanUserCommand command);
 
   IdpIntentStartResult startIdpIntent(String idpId, String successUrl, String failureUrl);

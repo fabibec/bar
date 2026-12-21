@@ -15,10 +15,9 @@ export interface AppConfigDto {
   passwordLoginEnabled?: boolean;
   registrationEnabled?: boolean;
   googleLoginEnabled?: boolean;
-  appleLoginEnabled?: boolean;
 }
 
-export type IdpProvider = 'google' | 'apple';
+export type IdpProvider = 'google';
 
 export interface PasswordLoginRequest {
   identifier: string;
@@ -170,8 +169,7 @@ export function isAppConfigDto(value: unknown): value is AppConfigDto {
     typeof value['barName'] === 'string' &&
     isOptionalBoolean(value['passwordLoginEnabled']) &&
     isOptionalBoolean(value['registrationEnabled']) &&
-    isOptionalBoolean(value['googleLoginEnabled']) &&
-    isOptionalBoolean(value['appleLoginEnabled'])
+    isOptionalBoolean(value['googleLoginEnabled'])
   );
 }
 

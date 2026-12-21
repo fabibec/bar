@@ -20,6 +20,7 @@ import org.jboss.resteasy.reactive.server.spi.ResteasyReactiveAsyncExceptionMapp
 // ExceptionMapper is redundant for javac (the async mapper extends it), but Quarkus discovers
 // exception mappers at build time via directly declared interfaces. Removing it unregisters
 // this mapper and turns 401/403/404 responses into 500s.
+@SuppressWarnings("unused")
 @Provider
 public class GlobalExceptionMapper
     implements ExceptionMapper<Throwable>, ResteasyReactiveAsyncExceptionMapper<Throwable> {

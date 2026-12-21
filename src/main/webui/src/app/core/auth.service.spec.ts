@@ -28,7 +28,6 @@ const ZITADEL_CONFIG: AppConfigDto = {
   passwordLoginEnabled: true,
   registrationEnabled: true,
   googleLoginEnabled: true,
-  appleLoginEnabled: true,
 };
 
 function makeUser(roles: UserDto['roles'], id = 1): UserDto {
@@ -54,7 +53,6 @@ describe('isAppConfigDto', () => {
     expect(isAppConfigDto({ ...ZITADEL_CONFIG, passwordLoginEnabled: 'yes' })).toBe(false);
     expect(isAppConfigDto({ ...ZITADEL_CONFIG, registrationEnabled: 1 })).toBe(false);
     expect(isAppConfigDto({ ...ZITADEL_CONFIG, googleLoginEnabled: null })).toBe(false);
-    expect(isAppConfigDto({ ...ZITADEL_CONFIG, appleLoginEnabled: {} })).toBe(false);
   });
 });
 
@@ -147,13 +145,11 @@ describe('AuthService', () => {
     expect(service.passwordLoginEnabled()).toBe(false);
     expect(service.registrationEnabled()).toBe(false);
     expect(service.googleLoginEnabled()).toBe(false);
-    expect(service.appleLoginEnabled()).toBe(false);
 
     service.setStateForTesting({ config: ZITADEL_CONFIG });
     expect(service.passwordLoginEnabled()).toBe(true);
     expect(service.registrationEnabled()).toBe(true);
     expect(service.googleLoginEnabled()).toBe(true);
-    expect(service.appleLoginEnabled()).toBe(true);
   });
 
   it('treats 401 on /api/me during zitadel initialize as normal logged-out state without setting authError', async () => {
@@ -273,18 +269,27 @@ describe('AuthService', () => {
   it('starts IDP login and redirects only to safe authUrl', async () => {
     service.setStateForTesting({ config: ZITADEL_CONFIG, user: null });
 
-    const promise = service.startIdpLogin('apple');
+    const promise = service.startIdpLogin('google');
     const req = httpMock.expectOne('/api/auth/idp/start');
     expect(req.request.method).toBe('POST');
     expect(req.request.withCredentials).toBe(true);
-    expect(req.request.body).toEqual({ provider: 'apple' });
-    req.flush({ authUrl: 'https://appleid.apple.com/auth/authorize?state=abc' });
+    expect(req.request.body).toEqual({ provider: 'google' });
+    req.flush({ authUrl: 'https://accounts.google.com/o/oauth2/v2/auth?state=abc' });
 
     expect(await promise).toBe(true);
     expect(navigateExternal).toHaveBeenCalledWith(
-      'https://appleid.apple.com/auth/authorize?state=abc',
+      'https://accounts.google.com/o/oauth2/v2/auth?state=abc',
     );
     expect(service.authError()).toBeNull();
+  });
+
+  it('rejects the removed apple provider without calling the backend', async () => {
+    service.setStateForTesting({ config: ZITADEL_CONFIG, user: null });
+
+    expect(await service.startIdpLogin('apple' as never)).toBe(false);
+    httpMock.expectNone('/api/auth/idp/start');
+    expect(service.authError()).toBe('Unbekannter Anmeldeanbieter.');
+    expect(isAppConfigDto({ ...ZITADEL_CONFIG, appleLoginEnabled: true })).toBe(true);
   });
 
   it('rejects unsafe IDP redirect URLs without navigating', async () => {

@@ -42,8 +42,6 @@ public interface AppConfig {
 
     Optional<String> zitadelGoogleIdpId();
 
-    Optional<String> zitadelAppleIdpId();
-
     Optional<String> publicUrl();
 
     @WithDefault("604800")
