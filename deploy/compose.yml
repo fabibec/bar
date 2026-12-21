@@ -1,0 +1,88 @@
+# Production stack for bar.f-becker.dev. Lives on the server in ~/containers/bar/app.
+# Requires the external `proxy` network (Traefik) and Watchtower with label filtering.
+name: bar
+
+services:
+  db:
+    # Pinned to the PG major; deliberately not watched by Watchtower (major upgrades need pg_upgrade).
+    image: timescale/timescaledb:latest-pg17
+    container_name: bar-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-bar}
+      POSTGRES_USER: ${DB_USER:-bar}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      # timescaledb-tune sizes postgresql.conf for these limits on first init.
+      TS_TUNE_MEMORY: 256MB
+      TS_TUNE_NUM_CPUS: "1"
+      TS_TUNE_MAX_CONNS: "30"
+      TIMESCALEDB_TELEMETRY: "off"
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 384mb
+          pids: 100
+
+  app:
+    image: ghcr.io/fabibec/bar:latest
+    container_name: bar-app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://db:5432/${DB_NAME:-bar}
+      QUARKUS_DATASOURCE_USERNAME: ${DB_USER:-bar}
+      QUARKUS_DATASOURCE_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+      WG_CONFIG_PATH: /etc/wireguard/wg0.conf
+    # NET_ADMIN + src_valid_mark are only used by the embedded WireGuard tunnel (WG_ENABLED).
+    cap_add:
+      - NET_ADMIN
+    sysctls:
+      - net.ipv4.conf.all.src_valid_mark=1
+    volumes:
+      # Directory mount: with WG_ENABLED=auto a missing wg0.conf just skips the tunnel.
+      - ./wireguard:/etc/wireguard:ro
+    networks:
+      - internal
+      - proxy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8080/api/config"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: proxy
+      traefik.http.routers.bar-app-secure.rule: "Host(`${BAR_HOST:-bar.f-becker.dev}`)"
+      traefik.http.routers.bar-app-secure.entrypoints: websecure
+      traefik.http.routers.bar-app-secure.service: bar-app
+      traefik.http.routers.bar-app-secure.tls: "true"
+      traefik.http.routers.bar-app-secure.tls.certresolver: le
+      traefik.http.services.bar-app.loadbalancer.server.port: "8080"
+      com.centurylinklabs.watchtower.enable: "true"
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 384mb
+          pids: 200
+
+networks:
+  internal:
+    internal: true
+  proxy:
+    external: true
