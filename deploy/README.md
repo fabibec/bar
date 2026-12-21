@@ -26,8 +26,9 @@ Check: `curl -s https://bar.f-becker.dev/api/config` (login flags are false unti
 ## Zitadel (auth.f-becker.dev)
 1. Pick or create the org for the bar; copy its ID → `ZITADEL_ORG_ID`.
 2. Users → Service Users → new `bar-backend`, access token type *Bearer*; create a PAT → `ZITADEL_SERVICE_TOKEN`.
-3. Grant `bar-backend` the instance role `IAM_LOGIN_CLIENT` (sessions, IdP intents) and the org role
-   `ORG_USER_MANAGER` (create/read users).
+3. Instance page (`/ui/console/instance`) → Managers → + → `bar-backend` with role `IAM_LOGIN_CLIENT`.
+   It alone covers sessions, user creation and IdP intents. Org roles are not enough:
+   `ORG_USER_MANAGER` lacks `session.write`, so logins would fail.
 4. Org login settings: enable username/password and user registration.
 5. Optional: add Google/Apple identity providers; copy their IDs → `ZITADEL_GOOGLE_IDP_ID` / `ZITADEL_APPLE_IDP_ID`.
 6. Set `BOOTSTRAP_ADMIN_EMAIL` to your login email, then `docker compose up -d app`.

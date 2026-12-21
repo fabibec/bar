@@ -13,13 +13,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import bar.app.common.AppConfig;
 import bar.app.common.AppException;
-import bar.app.security.ZitadelSessionClient.CreateHumanUserCommand;
-import bar.app.security.ZitadelSessionClient.IdpIntentDetails;
-import bar.app.security.ZitadelSessionClient.IdpIntentStartResult;
-import bar.app.security.ZitadelSessionClient.IdpLink;
-import bar.app.security.ZitadelSessionClient.SessionCredentials;
-import bar.app.security.ZitadelSessionClient.ValidatedSession;
-import bar.app.security.ZitadelSessionClient.ZitadelUserProfile;
 import bar.app.user.entity.Role;
 import bar.app.user.service.UserService;
 import com.sun.net.httpserver.HttpExchange;
