@@ -274,6 +274,22 @@ class ZitadelSessionAuthTest {
         handleValidateSession(exchange, path);
       } else if ("DELETE".equals(method) && path.startsWith("/v2/sessions/")) {
         handleDeleteSession(exchange, path, rawBody);
+      } else if ("GET".equals(method) && "/v2/settings/password/complexity".equals(path)) {
+        if (PASSWORD_POLICY_UNAVAILABLE.get()) {
+          writeJson(exchange, 500, Map.of("code", 13, "message", "internal"));
+        } else {
+          writeJson(
+              exchange,
+              200,
+              Map.of(
+                  "settings",
+                  Map.of(
+                      "minLength", "8",
+                      "requiresUppercase", true,
+                      "requiresLowercase", true,
+                      "requiresNumber", true,
+                      "requiresSymbol", true)));
+        }
       } else if ("POST".equals(method) && "/v2/users".equals(path)) {
         handleSearchUsers(exchange, rawBody);
       } else if ("POST".equals(method) && "/v2/users/human".equals(path)) {
@@ -513,8 +529,13 @@ class ZitadelSessionAuthTest {
                 .filter(pk -> pk.ready() && pk.userId().equals(matched.userId()))
                 .map(pk -> Map.<String, Object>of("type", "public-key", "id", pk.credentialId()))
                 .toList();
-        if (!PASSKEY_DOMAIN.equals(webAuthN.path("domain").asString("")) || allowed.isEmpty()) {
+        if (!PASSKEY_DOMAIN.equals(webAuthN.path("domain").asString(""))) {
           writeJson(exchange, 400, Map.of("code", 9, "message", "webauthn not possible"));
+          return;
+        }
+        if (allowed.isEmpty()) {
+          // Real Zitadel answers a user without passkeys with an internal error.
+          writeJson(exchange, 500, zitadelError(13, "WEBAU-4G8sw", "WebAuthN begin login failed"));
           return;
         }
         String sid = "sess-" + UUID.randomUUID().toString().replace("-", "");
@@ -630,6 +651,15 @@ class ZitadelSessionAuthTest {
       }
       String password =
           root.has("password") ? root.path("password").path("password").asString("") : null;
+      if (password != null && !password.matches(".*[A-Z].*")) {
+        writeJson(
+            exchange, 400, zitadelError(3, "COMMA-VoaRj", "Password must contain upper case"));
+        return;
+      }
+      if (password != null && !password.matches(".*[^A-Za-z0-9].*")) {
+        writeJson(exchange, 400, zitadelError(3, "COMMA-ZDLwA", "Password must contain symbol"));
+        return;
+      }
       String idpId = null;
       String idpUserId = null;
       if (root.has("idpLinks")
@@ -739,6 +769,24 @@ class ZitadelSessionAuthTest {
       }
       body.put("addHumanUser", addHuman);
       writeJson(exchange, 200, body);
+    }
+
+    static final java.util.concurrent.atomic.AtomicBoolean PASSWORD_POLICY_UNAVAILABLE =
+        new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    /** Error body in the shape real Zitadel sends (gRPC code, message with id, details). */
+    private static Map<String, Object> zitadelError(int code, String id, String message) {
+      return Map.of(
+          "code",
+          code,
+          "message",
+          message + " (" + id + ")",
+          "details",
+          List.of(
+              Map.of(
+                  "@type", "type.googleapis.com/zitadel.v1.ErrorDetail",
+                  "id", id,
+                  "message", message)));
     }
 
     private static void writeJson(HttpExchange exchange, int status, Object payload)
@@ -1071,6 +1119,58 @@ class ZitadelSessionAuthTest {
     assertTrue(roles.contains(Role.ADMIN.value()));
     assertTrue(roles.contains(Role.MEMBER.value()));
     assertNoSecretsInText(logHandler.joinedLogs(), SERVICE_TOKEN, pw);
+  }
+
+  @Test
+  void weakPasswordIsRejectedWithTheZitadelPolicyRequirements() {
+    int callsBefore = MockZitadelServerResource.CREATE_USER_CALLS.get();
+    given()
+        .contentType(ContentType.JSON)
+        .body(
+            Map.of(
+                "email", "weakpw@example.test",
+                "password", "alllowercase1!",
+                "givenName", "Wanda",
+                "familyName", "Weak"))
+        .when()
+        .post("/api/auth/register")
+        .then()
+        .statusCode(400)
+        .body("error.code", equalTo("weak_password"))
+        .body(
+            "error.message",
+            equalTo(
+                "Das Passwort erfüllt die Anforderungen nicht. Es braucht mindestens 8 Zeichen,"
+                    + " Großbuchstaben, Kleinbuchstaben, eine Zahl und ein Sonderzeichen."))
+        .body("error.message", not(containsString("alllowercase1!")));
+    assertEquals(callsBefore + 1, MockZitadelServerResource.CREATE_USER_CALLS.get());
+  }
+
+  @Test
+  void weakPasswordFallsBackToAGenericHintWhenThePolicyCannotBeLoaded() {
+    MockZitadelServerResource.PASSWORD_POLICY_UNAVAILABLE.set(true);
+    try {
+      given()
+          .contentType(ContentType.JSON)
+          .body(
+              Map.of(
+                  "email", "weakpw2@example.test",
+                  "password", "NoSymbolHere123",
+                  "givenName", "Wanda",
+                  "familyName", "Weak"))
+          .when()
+          .post("/api/auth/register")
+          .then()
+          .statusCode(400)
+          .body("error.code", equalTo("weak_password"))
+          .body(
+              "error.message",
+              equalTo(
+                  "Das Passwort erfüllt die Anforderungen nicht. Verwende Groß- und"
+                      + " Kleinbuchstaben, Zahlen und Sonderzeichen."));
+    } finally {
+      MockZitadelServerResource.PASSWORD_POLICY_UNAVAILABLE.set(false);
+    }
   }
 
   @Test

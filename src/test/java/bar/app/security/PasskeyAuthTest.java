@@ -352,7 +352,7 @@ class PasskeyAuthTest {
   }
 
   @Test
-  void unknownUserAndUserWithoutPasskeyGetTheSameGenericError() {
+  void unknownUserAndUserWithoutPasskeyGetTheSameHelpfulError() {
     for (String identifier : List.of("nobody", "nobody@example.test", USERNAME)) {
       csrf()
           .body(Map.of("identifier", identifier))
@@ -360,9 +360,14 @@ class PasskeyAuthTest {
           .then()
           .statusCode(401)
           .body("error.code", equalTo("passkey_failed"))
+          .body("error.message", equalTo(PASSKEY_START_FAILED))
           .body("error.message", not(containsString(identifier)));
     }
   }
+
+  private static final String PASSKEY_START_FAILED =
+      "Anmeldung mit Passkey nicht möglich. Noch keinen Passkey eingerichtet? Melde dich mit"
+          + " Passwort an und füge ihn unter Konto hinzu.";
 
   @Test
   void finishWithoutOrWithTamperedPendingCookieIsRejectedWithoutCallingZitadel() {

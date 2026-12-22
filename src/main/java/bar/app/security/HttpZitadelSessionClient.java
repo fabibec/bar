@@ -30,6 +30,11 @@ import tools.jackson.databind.ObjectMapper;
 @ApplicationScoped
 public class HttpZitadelSessionClient implements ZitadelSessionClient {
 
+  private static final String WEBAUTHN_BEGIN_LOGIN_FAILED_ID = "WEBAU-4G8sw";
+  private static final java.util.regex.Pattern PASSWORD_POLICY_MESSAGE =
+      java.util.regex.Pattern.compile("^Password (must|is too short)");
+  private static final String WEAK_PASSWORD_PREFIX =
+      "Das Passwort erfüllt die Anforderungen nicht.";
   private static final Logger LOG = Logger.getLogger(HttpZitadelSessionClient.class);
   private static final Duration HTTP_TIMEOUT = Duration.ofSeconds(10);
   private static final Pattern SAFE_ID_PATTERN = Pattern.compile("^[a-zA-Z0-9_-]{1,128}$");
@@ -302,6 +307,11 @@ public class HttpZitadelSessionClient implements ZitadelSessionClient {
       throw AppException.conflict(
           "account_exists", "Ein Konto mit dieser E-Mail existiert bereits");
     }
+    if (status >= 400 && status < 500 && isPasswordPolicyError(response.body())) {
+      LOG.infof(
+          "component=zitadel_client op=create_human_user status=weak_password http=%d", status);
+      throw AppException.badRequest("weak_password", passwordPolicyMessage());
+    }
     if (status >= 400 && status < 500) {
       LOG.warnf("component=zitadel_client op=create_human_user status=rejected http=%d", status);
       throw AppException.badRequest(
@@ -437,7 +447,15 @@ public class HttpZitadelSessionClient implements ZitadelSessionClient {
     if (status >= 400 && status < 500) {
       LOG.infof(
           "component=zitadel_client op=create_webauthn_session status=rejected http=%d", status);
-      throw passkeyFailed();
+      throw passkeyStartFailed();
+    }
+    if (status >= 500 && hasErrorId(response.body(), WEBAUTHN_BEGIN_LOGIN_FAILED_ID)) {
+      // Zitadel reports "user has no passkey" as an internal error; treat it like an unknown
+      // user so the answer does not reveal which accounts exist.
+      LOG.infof(
+          "component=zitadel_client op=create_webauthn_session status=no_credentials http=%d",
+          status);
+      throw passkeyStartFailed();
     }
     if (status < 200 || status >= 300) {
       LOG.warnf(
@@ -826,6 +844,93 @@ public class HttpZitadelSessionClient implements ZitadelSessionClient {
       }
     }
     return false;
+  }
+
+  private static AppException passkeyStartFailed() {
+    return AppException.unauthorized(
+        "passkey_failed",
+        "Anmeldung mit Passkey nicht möglich. Noch keinen Passkey eingerichtet? Melde dich mit"
+            + " Passwort an und füge ihn unter Konto hinzu.");
+  }
+
+  /** Zitadel's password complexity errors all start like "Password must ..." / "is too short". */
+  private boolean isPasswordPolicyError(String body) {
+    JsonNode root = parseJsonOrNull(body);
+    if (root == null || !root.isObject()) {
+      return false;
+    }
+    for (JsonNode detail : root.path("details")) {
+      if (PASSWORD_POLICY_MESSAGE.matcher(detail.path("message").asString("")).find()) {
+        return true;
+      }
+    }
+    return PASSWORD_POLICY_MESSAGE.matcher(root.path("message").asString("")).find();
+  }
+
+  private boolean hasErrorId(String body, String errorId) {
+    JsonNode root = parseJsonOrNull(body);
+    if (root == null || !root.isObject()) {
+      return false;
+    }
+    for (JsonNode detail : root.path("details")) {
+      if (errorId.equals(detail.path("id").asString(""))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Describes the active password policy in German; falls back to a generic hint. */
+  private String passwordPolicyMessage() {
+    try {
+      HttpResponse<String> response =
+          sendGet("/v2/settings/password/complexity", "get_password_policy");
+      JsonNode settings = parseJsonOrNull(response.body());
+      if (response.statusCode() == 200 && settings != null) {
+        String described = describePasswordPolicy(settings.path("settings"));
+        if (described != null) {
+          return WEAK_PASSWORD_PREFIX + " Es braucht " + described + ".";
+        }
+      }
+      LOG.warnf(
+          "component=zitadel_client op=get_password_policy status=unusable http=%d",
+          response.statusCode());
+    } catch (AppException e) {
+      LOG.warnf("component=zitadel_client op=get_password_policy status=failed code=%s", e.code());
+    }
+    return WEAK_PASSWORD_PREFIX + " Verwende Groß- und Kleinbuchstaben, Zahlen und Sonderzeichen.";
+  }
+
+  static String describePasswordPolicy(JsonNode settings) {
+    if (settings == null || !settings.isObject()) {
+      return null;
+    }
+    List<String> parts = new java.util.ArrayList<>();
+    String minLength = settings.path("minLength").asString("");
+    if (minLength.matches("[1-9][0-9]{0,2}")) {
+      parts.add("mindestens " + minLength + " Zeichen");
+    }
+    if (settings.path("requiresUppercase").asBoolean(false)) {
+      parts.add("Großbuchstaben");
+    }
+    if (settings.path("requiresLowercase").asBoolean(false)) {
+      parts.add("Kleinbuchstaben");
+    }
+    if (settings.path("requiresNumber").asBoolean(false)) {
+      parts.add("eine Zahl");
+    }
+    if (settings.path("requiresSymbol").asBoolean(false)) {
+      parts.add("ein Sonderzeichen");
+    }
+    if (parts.isEmpty()) {
+      return null;
+    }
+    if (parts.size() == 1) {
+      return parts.get(0);
+    }
+    return String.join(", ", parts.subList(0, parts.size() - 1))
+        + " und "
+        + parts.get(parts.size() - 1);
   }
 
   private static AppException passkeyFailed() {
