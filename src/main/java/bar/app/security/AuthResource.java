@@ -8,6 +8,7 @@ import bar.app.security.ZitadelSessionService.IdpCallbackResult;
 import bar.app.security.ZitadelSessionService.IdpStartFlowResult;
 import bar.app.security.ZitadelSessionService.PasskeyLoginStart;
 import bar.app.user.entity.UserDTO;
+import io.quarkus.runtime.annotations.RegisterForReflection;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.annotation.security.PermitAll;
 import jakarta.inject.Inject;
@@ -55,6 +56,7 @@ public class AuthResource {
 
   public record IdpStartRequest(String provider) {}
 
+  @RegisterForReflection
   public record IdpStartResponse(String authUrl) {}
 
   public record PasskeyLoginStartRequest(String identifier) {
@@ -64,6 +66,7 @@ public class AuthResource {
     }
   }
 
+  @RegisterForReflection
   public record PasskeyLoginStartResponse(JsonNode publicKey) {}
 
   public record PasskeyLoginFinishRequest(JsonNode credential) {
