@@ -125,3 +125,16 @@
     }
   }
 }
+
+/*
+ * iOS Safari zooms into any focused field with a font size below 16px and stays zoomed.
+ * Unlayered on purpose so it beats Tailwind's text-[13px]/text-[14px] utilities; desktop keeps
+ * the smaller size. Pinch-zoom stays allowed (no maximum-scale in the viewport).
+ */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}
