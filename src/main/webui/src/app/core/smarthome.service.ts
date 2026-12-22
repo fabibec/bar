@@ -2,8 +2,8 @@ import { computed, effect, Injectable, inject, type OnDestroy, signal } from '@a
 import {
   type DeviceSnapshotDto,
   type HeatingConfigPayload,
-  isApiErrorDto,
   isValidDeviceSnapshot,
+  parseApiError,
   type TempTrend,
   type WsCommandPayload,
 } from './api.models';
@@ -106,9 +106,10 @@ export class SmarthomeService implements OnDestroy {
       return true;
     }
 
-    if (isApiErrorDto(parsed)) {
-      this.logger.warn('smarthome_ws', 'server_error_frame', { code: parsed.code });
-      this.toast.error(parsed.message);
+    const serverError = parseApiError(parsed);
+    if (serverError) {
+      this.logger.warn('smarthome_ws', 'server_error_frame', { code: serverError.code });
+      this.toast.error(serverError.message);
       return false;
     }
 

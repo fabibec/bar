@@ -216,6 +216,23 @@ export function isApiErrorDto(value: unknown): value is ApiErrorDto {
   return typeof value['code'] === 'string' && typeof value['message'] === 'string';
 }
 
+/**
+ * Unwraps the backend error envelope `{"error":{"code","message"}}` (bar.app.common.ErrorResponse),
+ * used by HTTP error responses and WebSocket error frames alike.
+ */
+export function parseApiError(value: unknown): ApiErrorDto | null {
+  if (!isRecord(value) || !isApiErrorDto(value['error'])) {
+    return null;
+  }
+  return value['error'];
+}
+
+/** Non-blank backend message from a failed HTTP call (e.g. HttpErrorResponse), or null. */
+export function apiErrorMessage(err: unknown): string | null {
+  const message = parseApiError(isRecord(err) ? err['error'] : undefined)?.message.trim() ?? '';
+  return message.length > 0 ? message : null;
+}
+
 export function isValidDeviceSnapshot(value: unknown): value is DeviceSnapshotDto {
   if (!isRecord(value)) {
     return false;

@@ -189,7 +189,10 @@ describe('HistoryComponent', () => {
   it('renders error state and retries cleanly on HTTP failure', () => {
     httpMock
       .expectOne('/api/history?hours=24')
-      .flush({ code: 'internal_error', message: 'Boom' }, { status: 500, statusText: 'Error' });
+      .flush(
+        { error: { code: 'internal_error', message: 'Boom' } },
+        { status: 500, statusText: 'Error' },
+      );
     fixture.detectChanges();
 
     const el: HTMLElement = fixture.nativeElement;
@@ -208,7 +211,10 @@ describe('HistoryComponent', () => {
   it('shows permission message on HTTP 403', () => {
     httpMock
       .expectOne('/api/history?hours=24')
-      .flush({ code: 'forbidden', message: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
+      .flush(
+        { error: { code: 'forbidden', message: 'Forbidden' } },
+        { status: 403, statusText: 'Forbidden' },
+      );
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).toContain('Berechtigung');

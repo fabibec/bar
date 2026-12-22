@@ -98,7 +98,9 @@ describe('SmarthomeService', () => {
 
   it('surfaces backend error frames as error toasts without updating snapshot', () => {
     const accepted = service.handleRawMessage(
-      JSON.stringify({ code: 'shelly_offline', message: 'Shelly relay is currently offline' }),
+      JSON.stringify({
+        error: { code: 'shelly_offline', message: 'Shelly relay is currently offline' },
+      }),
     );
     expect(accepted).toBe(false);
     expect(service.snapshot()).toBeNull();

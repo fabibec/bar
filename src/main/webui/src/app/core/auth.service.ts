@@ -5,9 +5,9 @@ import {
   type AppConfigDto,
   type AppRole,
   type AuthMode,
+  apiErrorMessage,
   type DevUserDto,
   type IdpProvider,
-  isApiErrorDto,
   isAppConfigDto,
   isIdpStartResponse,
   isRecord,
@@ -72,23 +72,7 @@ export function parseSafeRedirectUrl(
 }
 
 export function extractBackendErrorMessage(err: unknown, fallback: string): string {
-  if (err instanceof HttpErrorResponse) {
-    if (isApiErrorDto(err.error) && err.error.message.trim().length > 0) {
-      return err.error.message.trim();
-    }
-    if (
-      typeof err.error === 'object' &&
-      err.error !== null &&
-      'message' in err.error &&
-      typeof (err.error as Record<string, unknown>)['message'] === 'string'
-    ) {
-      const msg = ((err.error as Record<string, unknown>)['message'] as string).trim();
-      if (msg.length > 0) {
-        return msg;
-      }
-    }
-  }
-  return fallback;
+  return (err instanceof HttpErrorResponse && apiErrorMessage(err)) || fallback;
 }
 
 function passkeyFallbackForStatus(status: number | undefined): string {

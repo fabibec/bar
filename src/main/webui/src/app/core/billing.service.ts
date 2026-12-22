@@ -1,7 +1,7 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
-import type { DeviceSnapshotDto, HeatingConfigPayload } from './api.models';
+import { apiErrorMessage, type DeviceSnapshotDto, type HeatingConfigPayload } from './api.models';
 
 export type InvoiceStatus = 'OPEN' | 'PAID' | 'VOID';
 export type InvoiceEmailStatus = 'NOT_SENT' | 'QUEUED' | 'SENT' | 'FAILED';
@@ -394,16 +394,7 @@ export function formatDateTime(iso: string | null | undefined): string {
 }
 
 export function extractHttpErrorMessage(err: unknown, fallback: string): string {
-  if (typeof err === 'object' && err !== null && 'error' in err) {
-    const body = (err as { error?: unknown }).error;
-    if (typeof body === 'object' && body !== null && 'message' in body) {
-      const msg = (body as { message?: unknown }).message;
-      if (typeof msg === 'string' && msg.trim().length > 0) {
-        return msg.trim();
-      }
-    }
-  }
-  return fallback;
+  return apiErrorMessage(err) ?? fallback;
 }
 
 @Injectable({

@@ -163,7 +163,7 @@ describe('AuthService', () => {
     const meReq = httpMock.expectOne('/api/me');
     expect(meReq.request.withCredentials).toBe(true);
     meReq.flush(
-      { code: 'unauthorized', message: 'Not logged in' },
+      { error: { code: 'unauthorized', message: 'Not logged in' } },
       { status: 401, statusText: 'Unauthorized' },
     );
 
@@ -214,7 +214,7 @@ describe('AuthService', () => {
     const promise = service.loginWithPassword('alice@example.test', 'wrong');
     const req = httpMock.expectOne('/api/auth/login');
     req.flush(
-      { code: 'invalid_credentials', message: 'Zugangsdaten ungültig.' },
+      { error: { code: 'invalid_credentials', message: 'Zugangsdaten ungültig.' } },
       { status: 401, statusText: 'Unauthorized' },
     );
 
@@ -258,7 +258,7 @@ describe('AuthService', () => {
     });
     const conflictReq = httpMock.expectOne('/api/auth/register');
     conflictReq.flush(
-      { code: 'email_exists', message: 'Diese E-Mail-Adresse ist bereits registriert.' },
+      { error: { code: 'email_exists', message: 'Diese E-Mail-Adresse ist bereits registriert.' } },
       { status: 409, statusText: 'Conflict' },
     );
 

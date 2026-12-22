@@ -450,7 +450,7 @@ describe('KioskComponent', () => {
 
     const rateReq = http.expectOne('/api/kiosk/verify-pin');
     rateReq.flush(
-      { code: 'pin_rate_limited', message: 'Too many failed PIN attempts' },
+      { error: { code: 'pin_rate_limited', message: 'Too many failed PIN attempts' } },
       { status: 429, statusText: 'Too Many Requests' },
     );
     fixture.detectChanges();

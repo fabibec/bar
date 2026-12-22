@@ -1,7 +1,7 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type { Observable } from 'rxjs';
-import { isApiErrorDto } from './api.models';
+import { apiErrorMessage } from './api.models';
 
 export const MAX_CUSTOM_PRICE_CENTS = 100_000; // 1.000,00 €
 export const MAX_CUSTOM_LABEL_LENGTH = 80;
@@ -371,8 +371,9 @@ export function formatRelativeTime(iso: string, nowMs = Date.now()): string {
 
 export function extractErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof HttpErrorResponse) {
-    if (isApiErrorDto(err.error) && err.error.message.trim().length > 0) {
-      return err.error.message;
+    const message = apiErrorMessage(err);
+    if (message) {
+      return message;
     }
     if (err.status === 0) {
       return 'Keine Verbindung zum Server.';

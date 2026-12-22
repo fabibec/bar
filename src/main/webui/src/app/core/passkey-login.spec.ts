@@ -124,7 +124,7 @@ describe('AuthService passkey login', () => {
       );
     expect(await promise).toBe(false);
     expect(webAuthn.get).not.toHaveBeenCalled();
-    expect(service.authError()).toBe('Anmeldung mit Passkey nicht möglich.');
+    expect(service.authError()).toBe('Anmeldung mit Passkey nicht möglich');
   });
 
   it('tells the user to wait when rate limited', async () => {
