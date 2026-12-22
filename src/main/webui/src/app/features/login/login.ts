@@ -189,6 +189,36 @@ export function mapAuthErrorCode(code: string | null): string | null {
                 />
               }
             }
+          } @else if (effectiveTab() === 'login' && quickPasskey()) {
+            <div class="space-y-3 text-center" data-testid="login-passkey-quick-view">
+              <button
+                z-button
+                type="button"
+                class="w-full min-h-[48px] bg-[var(--accent)] text-[var(--accent-foreground)]"
+                data-testid="login-passkey-quick"
+                [disabled]="busy()"
+                (click)="loginWithPasskey()"
+              >
+                @if (busy()) {
+                  <lucide-icon [img]="spinnerIcon" [size]="18" class="animate-spin" />
+                } @else {
+                  <lucide-icon [img]="fingerprintIcon" [size]="18" />
+                }
+                <span>Mit Face ID / Fingerabdruck anmelden</span>
+              </button>
+              <p class="truncate text-[13px] text-[var(--text-muted)]">
+                als <span class="font-medium text-[var(--text)]">{{ rememberedIdentifier() }}</span>
+              </p>
+              <button
+                type="button"
+                class="text-[13px] text-[var(--text-muted)] underline underline-offset-2 hover:text-[var(--text)] cursor-pointer disabled:opacity-50"
+                data-testid="login-other-account"
+                [disabled]="busy()"
+                (click)="useOtherAccount()"
+              >
+                Anderer Account oder Passwort
+              </button>
+            </div>
           } @else {
             @if (auth.isDevMode()) {
               <z-alert data-testid="dev-preview-notice">
@@ -581,6 +611,15 @@ export class LoginComponent implements OnInit {
     () => !this.auth.isDevMode() && this.auth.passkeyLoginEnabled(),
   );
 
+  /** Identifier remembered after a passkey was set up or used on this device. */
+  protected readonly rememberedIdentifier = signal('');
+  private readonly showFullForm = signal(false);
+
+  /** One-tap passkey login: only when passkeys work here and we know whom to ask for. */
+  protected readonly quickPasskey = computed<boolean>(
+    () => this.showPasskeyLogin() && this.rememberedIdentifier() !== '' && !this.showFullForm(),
+  );
+
   protected readonly showPasswordLogin = computed<boolean>(
     () => this.auth.isDevMode() || this.auth.passwordLoginEnabled(),
   );
@@ -617,9 +656,18 @@ export class LoginComponent implements OnInit {
   ngOnInit(): void {
     const code = this.route.snapshot.queryParamMap.get('authError');
     this.queryAuthError.set(mapAuthErrorCode(code));
-    if (this.showPasskeyLogin() && !this.loginIdentifier()) {
-      this.loginIdentifier.set(this.auth.lastPasskeyIdentifier());
+    if (this.showPasskeyLogin()) {
+      const remembered = this.auth.lastPasskeyIdentifier();
+      this.rememberedIdentifier.set(remembered);
+      if (!this.loginIdentifier()) {
+        this.loginIdentifier.set(remembered);
+      }
     }
+  }
+
+  protected useOtherAccount(): void {
+    this.clearAllErrors();
+    this.showFullForm.set(true);
   }
 
   protected onTabChange(value: string): void {
@@ -683,7 +731,9 @@ export class LoginComponent implements OnInit {
       return;
     }
     this.clearAllErrors();
-    const identifier = this.loginIdentifier().trim();
+    const identifier = (
+      this.quickPasskey() ? this.rememberedIdentifier() : this.loginIdentifier()
+    ).trim();
     if (!identifier) {
       this.formError.set('Bitte gib zuerst deine E-Mail-Adresse oder deinen Benutzernamen ein.');
       return;

@@ -88,10 +88,65 @@ describe('LoginComponent passkey button', () => {
     expect(passkeyButton()).toBeNull();
   });
 
-  it('prefills the identifier remembered from the last passkey login', async () => {
-    storage.setItem(PASSKEY_IDENTIFIER_KEY, 'paula@example.test');
-    await setup();
-    expect(identifierInput()?.value).toBe('paula@example.test');
+  describe('with an identifier remembered on this device', () => {
+    const quickButton = () =>
+      el().querySelector<HTMLButtonElement>('[data-testid="login-passkey-quick"]');
+    const otherAccountLink = () =>
+      el().querySelector<HTMLButtonElement>('[data-testid="login-other-account"]');
+
+    beforeEach(() => storage.setItem(PASSKEY_IDENTIFIER_KEY, 'paula@example.test'));
+
+    it('offers one-tap passkey login and hides the form', async () => {
+      await setup();
+      expect(quickButton()?.textContent).toContain('Face ID');
+      expect(el().textContent).toContain('paula@example.test');
+      expect(identifierInput()).toBeNull();
+      expect(el().querySelector('[data-testid="login-password"]')).toBeNull();
+    });
+
+    it('logs in with the remembered identifier without typing', async () => {
+      await setup();
+      const loginSpy = vi.spyOn(auth, 'loginWithPasskey').mockImplementation(async () => {
+        auth.setStateForTesting({ user: USER });
+        return true;
+      });
+      const navigateSpy = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+      quickButton()?.click();
+      await fixture.whenStable();
+
+      expect(loginSpy).toHaveBeenCalledWith('paula@example.test');
+      expect(navigateSpy).toHaveBeenCalledWith('/dashboard');
+    });
+
+    it('keeps the quick view and shows the error when the passkey login fails', async () => {
+      await setup();
+      vi.spyOn(auth, 'loginWithPasskey').mockImplementation(async () => {
+        auth.setStateForTesting({ user: null });
+        return false;
+      });
+      quickButton()?.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(quickButton()).not.toBeNull();
+      expect(quickButton()?.disabled).toBe(false);
+    });
+
+    it('switches to the full form, prefilled, for another account', async () => {
+      await setup();
+      otherAccountLink()?.click();
+      fixture.detectChanges();
+      expect(quickButton()).toBeNull();
+      expect(identifierInput()?.value).toBe('paula@example.test');
+      expect(el().querySelector('[data-testid="login-password"]')).not.toBeNull();
+      expect(passkeyButton()).not.toBeNull();
+    });
+
+    it('shows the normal form when passkeys are unavailable', async () => {
+      await setup({ supported: false });
+      expect(quickButton()).toBeNull();
+      expect(identifierInput()).not.toBeNull();
+    });
   });
 
   it('asks for an identifier before starting', async () => {
