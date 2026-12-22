@@ -1,7 +1,10 @@
 package bar.app.security;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import tools.jackson.databind.JsonNode;
 
 public interface ZitadelSessionClient {
 
@@ -52,6 +55,18 @@ public interface ZitadelSessionClient {
       String familyName,
       String displayName) {}
 
+  /** Session with only a user check plus the WebAuthn request options for the browser. */
+  record WebAuthnChallenge(SessionCredentials credentials, JsonNode publicKey) {
+    @Override
+    public String toString() {
+      return "WebAuthnChallenge[credentials=" + credentials + "]";
+    }
+  }
+
+  record PasskeyRegistrationStart(String passkeyId, JsonNode publicKey) {}
+
+  record PasskeyInfo(String id, String name, boolean ready) {}
+
   SessionCredentials createPasswordSession(String loginName, String password, int lifetimeSeconds);
 
   SessionCredentials createIdpSession(
@@ -74,4 +89,21 @@ public interface ZitadelSessionClient {
   IdpIntentStartResult startIdpIntent(String idpId, String successUrl, String failureUrl);
 
   IdpIntentDetails retrieveIdpIntent(String idpIntentId, String idpIntentToken);
+
+  WebAuthnChallenge createWebAuthnSession(String loginName, String domain, int lifetimeSeconds);
+
+  /**
+   * Adds the WebAuthn assertion to a pending session and extends its lifetime. Returns the new
+   * session token; the previous one is invalidated by Zitadel.
+   */
+  String checkWebAuthnSession(String sessionId, Map<String, Object> assertion, int lifetimeSeconds);
+
+  PasskeyRegistrationStart startPasskeyRegistration(String userId, String domain);
+
+  void verifyPasskeyRegistration(
+      String userId, String passkeyId, Map<String, Object> credential, String name);
+
+  List<PasskeyInfo> listPasskeys(String userId);
+
+  void removePasskey(String userId, String passkeyId);
 }

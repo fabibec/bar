@@ -415,6 +415,187 @@ public class HttpZitadelSessionClient implements ZitadelSessionClient {
     return new IdpIntentDetails(userId, idpLink, email, givenName, familyName, displayName);
   }
 
+  @Override
+  public WebAuthnChallenge createWebAuthnSession(
+      String loginName, String domain, int lifetimeSeconds) {
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("checks", Map.of("user", Map.of("loginName", loginName)));
+    payload.put(
+        "challenges",
+        Map.of(
+            "webAuthN",
+            Map.of(
+                "domain",
+                domain,
+                "userVerificationRequirement",
+                "USER_VERIFICATION_REQUIREMENT_REQUIRED")));
+    payload.put("lifetime", lifetimeSeconds + "s");
+
+    HttpResponse<String> response =
+        sendJson("POST", "/v2/sessions", payload, "create_webauthn_session");
+    int status = response.statusCode();
+    if (status >= 400 && status < 500) {
+      LOG.infof(
+          "component=zitadel_client op=create_webauthn_session status=rejected http=%d", status);
+      throw passkeyFailed();
+    }
+    if (status < 200 || status >= 300) {
+      LOG.warnf(
+          "component=zitadel_client op=create_webauthn_session status=upstream_err http=%d",
+          status);
+      throw upstreamUnavailable();
+    }
+    SessionCredentials creds = parseSessionCredentials(response.body(), "create_webauthn_session");
+    JsonNode publicKey =
+        parseJsonOrThrow(response.body(), "create_webauthn_session")
+            .path("challenges")
+            .path("webAuthN")
+            .path("publicKeyCredentialRequestOptions")
+            .path("publicKey");
+    if (!publicKey.isObject() || readOptionalString(publicKey, "challenge") == null) {
+      LOG.warn("component=zitadel_client op=create_webauthn_session status=missing_challenge");
+      terminateSession(creds.sessionId(), creds.sessionToken());
+      throw upstreamUnavailable();
+    }
+    return new WebAuthnChallenge(creds, publicKey);
+  }
+
+  @Override
+  public String checkWebAuthnSession(
+      String sessionId, Map<String, Object> assertion, int lifetimeSeconds) {
+    String safeSessionId = validateSafeId(sessionId, "sessionId");
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("checks", Map.of("webAuthN", Map.of("credentialAssertionData", assertion)));
+    payload.put("lifetime", lifetimeSeconds + "s");
+
+    HttpResponse<String> response =
+        sendJson("PATCH", "/v2/sessions/" + safeSessionId, payload, "check_webauthn_session");
+    int status = response.statusCode();
+    if (status >= 400 && status < 500) {
+      LOG.infof(
+          "component=zitadel_client op=check_webauthn_session status=rejected http=%d", status);
+      throw passkeyFailed();
+    }
+    if (status < 200 || status >= 300) {
+      LOG.warnf(
+          "component=zitadel_client op=check_webauthn_session status=upstream_err http=%d", status);
+      throw upstreamUnavailable();
+    }
+    String token =
+        readOptionalString(
+            parseJsonOrThrow(response.body(), "check_webauthn_session"), "sessionToken");
+    if (token == null) {
+      LOG.warn("component=zitadel_client op=check_webauthn_session status=missing_token");
+      throw upstreamUnavailable();
+    }
+    return token;
+  }
+
+  @Override
+  public PasskeyRegistrationStart startPasskeyRegistration(String userId, String domain) {
+    String safeUserId = validateSafeId(userId, "userId");
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("domain", domain);
+    payload.put("authenticator", "PASSKEY_AUTHENTICATOR_UNSPECIFIED");
+
+    HttpResponse<String> response =
+        sendJson("POST", "/v2/users/" + safeUserId + "/passkeys", payload, "register_passkey");
+    int status = response.statusCode();
+    if (status >= 400 && status < 500) {
+      LOG.warnf("component=zitadel_client op=register_passkey status=rejected http=%d", status);
+      throw passkeyRegistrationFailed();
+    }
+    if (status < 200 || status >= 300) {
+      LOG.warnf("component=zitadel_client op=register_passkey status=upstream_err http=%d", status);
+      throw upstreamUnavailable();
+    }
+    JsonNode root = parseJsonOrThrow(response.body(), "register_passkey");
+    String passkeyId = readOptionalString(root, "passkeyId");
+    JsonNode publicKey = root.path("publicKeyCredentialCreationOptions").path("publicKey");
+    if (!isSafeId(passkeyId)
+        || !publicKey.isObject()
+        || readOptionalString(publicKey, "challenge") == null) {
+      LOG.warn("component=zitadel_client op=register_passkey status=invalid_response");
+      throw upstreamUnavailable();
+    }
+    return new PasskeyRegistrationStart(passkeyId, publicKey);
+  }
+
+  @Override
+  public void verifyPasskeyRegistration(
+      String userId, String passkeyId, Map<String, Object> credential, String name) {
+    String path =
+        "/v2/users/"
+            + validateSafeId(userId, "userId")
+            + "/passkeys/"
+            + validateSafeId(passkeyId, "passkeyId");
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("publicKeyCredential", credential);
+    payload.put("passkeyName", name);
+
+    HttpResponse<String> response = sendJson("POST", path, payload, "verify_passkey");
+    int status = response.statusCode();
+    if (status >= 400 && status < 500) {
+      LOG.warnf("component=zitadel_client op=verify_passkey status=rejected http=%d", status);
+      throw passkeyRegistrationFailed();
+    }
+    if (status < 200 || status >= 300) {
+      LOG.warnf("component=zitadel_client op=verify_passkey status=upstream_err http=%d", status);
+      throw upstreamUnavailable();
+    }
+  }
+
+  @Override
+  public List<PasskeyInfo> listPasskeys(String userId) {
+    String safeUserId = validateSafeId(userId, "userId");
+    HttpResponse<String> response =
+        sendJson(
+            "POST", "/v2/users/" + safeUserId + "/passkeys/_search", Map.of(), "list_passkeys");
+    int status = response.statusCode();
+    if (status < 200 || status >= 300) {
+      LOG.warnf("component=zitadel_client op=list_passkeys status=upstream_err http=%d", status);
+      throw upstreamUnavailable();
+    }
+    JsonNode result = parseJsonOrThrow(response.body(), "list_passkeys").path("result");
+    if (!result.isArray()) {
+      return List.of();
+    }
+    List<PasskeyInfo> passkeys = new java.util.ArrayList<>();
+    for (JsonNode node : result) {
+      String id = readOptionalString(node, "id");
+      if (!isSafeId(id)) {
+        continue;
+      }
+      String name = readOptionalString(node, "name");
+      boolean ready = "AUTH_FACTOR_STATE_READY".equals(readOptionalString(node, "state"));
+      passkeys.add(new PasskeyInfo(id, name, ready));
+    }
+    return passkeys;
+  }
+
+  @Override
+  public void removePasskey(String userId, String passkeyId) {
+    String path =
+        "/v2/users/"
+            + validateSafeId(userId, "userId")
+            + "/passkeys/"
+            + validateSafeId(passkeyId, "passkeyId");
+    HttpResponse<String> response = sendJson("DELETE", path, Map.of(), "remove_passkey");
+    int status = response.statusCode();
+    if (status == 404) {
+      throw AppException.notFound("passkey_not_found", "Passkey nicht gefunden");
+    }
+    if (status >= 400 && status < 500) {
+      LOG.warnf("component=zitadel_client op=remove_passkey status=rejected http=%d", status);
+      throw AppException.badRequest(
+          "passkey_remove_failed", "Passkey konnte nicht entfernt werden");
+    }
+    if (status < 200 || status >= 300) {
+      LOG.warnf("component=zitadel_client op=remove_passkey status=upstream_err http=%d", status);
+      throw upstreamUnavailable();
+    }
+  }
+
   private SessionCredentials parseSessionCredentials(String body, String op) {
     JsonNode root = parseJsonOrThrow(body, op);
     String sessionId = readOptionalString(root, "sessionId");
@@ -645,6 +826,15 @@ public class HttpZitadelSessionClient implements ZitadelSessionClient {
       }
     }
     return false;
+  }
+
+  private static AppException passkeyFailed() {
+    return AppException.unauthorized("passkey_failed", "Anmeldung mit Passkey nicht möglich");
+  }
+
+  private static AppException passkeyRegistrationFailed() {
+    return AppException.badRequest(
+        "passkey_registration_failed", "Passkey konnte nicht eingerichtet werden");
   }
 
   private static AppException upstreamUnavailable() {

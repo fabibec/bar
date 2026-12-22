@@ -137,6 +137,18 @@ class ZitadelSessionAuthTest {
     private static final AtomicInteger CREATE_USER_CALLS = new AtomicInteger();
     private static final List<String> LAST_CREATED_ORG_IDS = new CopyOnWriteArrayList<>();
     private static final AtomicReference<String> OVERRIDE_AUTH_URL = new AtomicReference<>();
+    static final String PASSKEY_DOMAIN = "bar.example.test";
+    static final String VALID_SIGNATURE = "c2lnLW9r";
+    static final Map<String, MockPasskey> PASSKEYS = new ConcurrentHashMap<>();
+    static final java.util.Set<String> WEBAUTHN_VERIFIED = ConcurrentHashMap.newKeySet();
+    static final AtomicInteger SESSION_PATCH_CALLS = new AtomicInteger();
+    static final AtomicReference<String> LAST_WEBAUTHN_SESSION_CREATE = new AtomicReference<>();
+    static final AtomicReference<String> LAST_SESSION_PATCH = new AtomicReference<>();
+    static final AtomicReference<String> LAST_PASSKEY_REGISTER = new AtomicReference<>();
+    static final AtomicReference<String> LAST_PASSKEY_VERIFY = new AtomicReference<>();
+
+    record MockPasskey(
+        String passkeyId, String userId, String name, String credentialId, boolean ready) {}
 
     record MockUser(
         String userId,
@@ -181,6 +193,21 @@ class ZitadelSessionAuthTest {
       CREATE_USER_CALLS.set(0);
       LAST_CREATED_ORG_IDS.clear();
       OVERRIDE_AUTH_URL.set(null);
+      PASSKEYS.clear();
+      WEBAUTHN_VERIFIED.clear();
+      SESSION_PATCH_CALLS.set(0);
+      LAST_WEBAUTHN_SESSION_CREATE.set(null);
+      LAST_SESSION_PATCH.set(null);
+      LAST_PASSKEY_REGISTER.set(null);
+      LAST_PASSKEY_VERIFY.set(null);
+    }
+
+    static void seedReadyPasskey(String userId, String passkeyId, String credentialId) {
+      PASSKEYS.put(passkeyId, new MockPasskey(passkeyId, userId, "Seeded", credentialId, true));
+    }
+
+    static boolean hasSession(String sessionId) {
+      return SESSIONS.containsKey(sessionId);
     }
 
     static void seedUser(MockUser user) {
@@ -236,7 +263,12 @@ class ZitadelSessionAuthTest {
       String path = exchange.getRequestURI().getPath();
       String rawBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
 
-      if ("POST".equals(method) && "/v2/sessions".equals(path)) {
+      java.util.regex.Matcher passkeyPath = PASSKEY_PATH.matcher(path);
+      if (passkeyPath.matches()) {
+        handlePasskeys(exchange, method, passkeyPath.group(1), passkeyPath.group(2), rawBody);
+      } else if ("PATCH".equals(method) && path.startsWith("/v2/sessions/")) {
+        handlePatchSession(exchange, path, rawBody);
+      } else if ("POST".equals(method) && "/v2/sessions".equals(path)) {
         handleCreateSession(exchange, rawBody);
       } else if ("GET".equals(method) && path.startsWith("/v2/sessions/")) {
         handleValidateSession(exchange, path);
@@ -255,6 +287,126 @@ class ZitadelSessionAuthTest {
       } else {
         writeJson(exchange, 404, Map.of("code", 5, "message", "not found"));
       }
+    }
+
+    private static final java.util.regex.Pattern PASSKEY_PATH =
+        java.util.regex.Pattern.compile("^/v2/users/([^/]+)/passkeys(?:/([^/]+))?$");
+
+    private static void handlePasskeys(
+        HttpExchange exchange, String method, String userId, String sub, String rawBody)
+        throws IOException {
+      MockUser user = USERS_BY_ID.get(userId);
+      if (user == null) {
+        writeJson(exchange, 404, Map.of("code", 5, "message", "user not found"));
+        return;
+      }
+      if ("POST".equals(method) && sub == null) {
+        LAST_PASSKEY_REGISTER.set(rawBody);
+        String domain = MAPPER.readTree(rawBody).path("domain").asString("");
+        if (!PASSKEY_DOMAIN.equals(domain)) {
+          writeJson(exchange, 400, Map.of("code", 3, "message", "domain not trusted"));
+          return;
+        }
+        String passkeyId = "pk-" + UUID.randomUUID().toString().substring(0, 8);
+        PASSKEYS.put(passkeyId, new MockPasskey(passkeyId, userId, null, null, false));
+        Map<String, Object> publicKey = new HashMap<>();
+        publicKey.put("challenge", "cmVnLWNoYWw");
+        publicKey.put("rp", Map.of("id", domain, "name", "ZITADEL"));
+        publicKey.put(
+            "user",
+            Map.of("id", "dXNlcg", "name", user.username(), "displayName", user.displayName()));
+        publicKey.put("pubKeyCredParams", List.of(Map.of("type", "public-key", "alg", -7)));
+        publicKey.put("timeout", 60000);
+        publicKey.put("authenticatorSelection", Map.of("userVerification", "required"));
+        publicKey.put("attestation", "none");
+        writeJson(
+            exchange,
+            200,
+            Map.of(
+                "passkeyId",
+                passkeyId,
+                "publicKeyCredentialCreationOptions",
+                Map.of("publicKey", publicKey)));
+        return;
+      }
+      if ("POST".equals(method) && "_search".equals(sub)) {
+        List<Map<String, Object>> result =
+            PASSKEYS.values().stream()
+                .filter(pk -> pk.userId().equals(userId))
+                .map(pk -> {
+                  Map<String, Object> m = new HashMap<>();
+                  m.put("id", pk.passkeyId());
+                  m.put(
+                      "state",
+                      pk.ready() ? "AUTH_FACTOR_STATE_READY" : "AUTH_FACTOR_STATE_NOT_READY");
+                  if (pk.name() != null) {
+                    m.put("name", pk.name());
+                  }
+                  return m;
+                })
+                .toList();
+        writeJson(exchange, 200, Map.of("details", Map.of(), "result", result));
+        return;
+      }
+      MockPasskey existing = sub == null ? null : PASSKEYS.get(sub);
+      if (existing == null || !existing.userId().equals(userId)) {
+        writeJson(exchange, 404, Map.of("code", 5, "message", "passkey not found"));
+        return;
+      }
+      if ("POST".equals(method)) {
+        LAST_PASSKEY_VERIFY.set(rawBody);
+        JsonNode root = MAPPER.readTree(rawBody);
+        JsonNode credential = root.path("publicKeyCredential");
+        String name = root.path("passkeyName").asString("");
+        if (existing.ready()
+            || name.isBlank()
+            || credential.path("response").path("attestationObject").asString("").isBlank()) {
+          writeJson(exchange, 400, Map.of("code", 9, "message", "invalid passkey"));
+          return;
+        }
+        PASSKEYS.put(
+            sub, new MockPasskey(sub, userId, name, credential.path("id").asString(""), true));
+        writeJson(exchange, 200, Map.of("details", Map.of()));
+        return;
+      }
+      if ("DELETE".equals(method)) {
+        PASSKEYS.remove(sub);
+        writeJson(exchange, 200, Map.of("details", Map.of()));
+        return;
+      }
+      writeJson(exchange, 404, Map.of("code", 5, "message", "not found"));
+    }
+
+    private static void handlePatchSession(HttpExchange exchange, String path, String rawBody)
+        throws IOException {
+      SESSION_PATCH_CALLS.incrementAndGet();
+      LAST_SESSION_PATCH.set(rawBody);
+      String sid = path.substring("/v2/sessions/".length());
+      MockSession s = SESSIONS.get(sid);
+      JsonNode assertion =
+          MAPPER.readTree(rawBody).path("checks").path("webAuthN").path("credentialAssertionData");
+      String credentialId = assertion.path("id").asString("");
+      boolean knownCredential =
+          s != null
+              && PASSKEYS.values().stream()
+                  .anyMatch(pk ->
+                      pk.ready()
+                          && pk.userId().equals(s.userId())
+                          && pk.credentialId().equals(credentialId));
+      if (s == null
+          || s.hasVerifiedFactor()
+          || !knownCredential
+          || !VALID_SIGNATURE.equals(assertion.path("response").path("signature").asString(""))) {
+        writeJson(exchange, 400, Map.of("code", 9, "message", "webauthn check failed"));
+        return;
+      }
+      String tok = "stoken-" + UUID.randomUUID().toString().replace("-", "");
+      SESSIONS.put(
+          sid,
+          new MockSession(
+              sid, tok, s.userId(), s.loginName(), s.displayName(), s.expiresAt(), true));
+      WEBAUTHN_VERIFIED.add(sid);
+      writeJson(exchange, 200, Map.of("details", Map.of(), "sessionToken", tok));
     }
 
     private static void handleSearchUsers(HttpExchange exchange, String rawBody)
@@ -343,6 +495,61 @@ class ZitadelSessionAuthTest {
         return;
       }
 
+      JsonNode webAuthN = root.path("challenges").path("webAuthN");
+      if (webAuthN.isObject() && checks.size() == 1 && userCheck.has("loginName")) {
+        LAST_WEBAUTHN_SESSION_CREATE.set(rawBody);
+        String loginName = userCheck.path("loginName").asString("");
+        MockUser matched =
+            USERS_BY_ID.values().stream()
+                .filter(u -> u.username().equalsIgnoreCase(loginName))
+                .findFirst()
+                .orElse(null);
+        if (matched == null) {
+          writeJson(exchange, 404, Map.of("code", 5, "message", "user not found"));
+          return;
+        }
+        List<Map<String, Object>> allowed =
+            PASSKEYS.values().stream()
+                .filter(pk -> pk.ready() && pk.userId().equals(matched.userId()))
+                .map(pk -> Map.<String, Object>of("type", "public-key", "id", pk.credentialId()))
+                .toList();
+        if (!PASSKEY_DOMAIN.equals(webAuthN.path("domain").asString("")) || allowed.isEmpty()) {
+          writeJson(exchange, 400, Map.of("code", 9, "message", "webauthn not possible"));
+          return;
+        }
+        String sid = "sess-" + UUID.randomUUID().toString().replace("-", "");
+        String tok = "stoken-" + UUID.randomUUID().toString().replace("-", "");
+        SESSIONS.put(
+            sid,
+            new MockSession(
+                sid,
+                tok,
+                matched.userId(),
+                matched.username(),
+                matched.displayName(),
+                Instant.now().plusSeconds(3600),
+                false));
+        Map<String, Object> publicKey = new HashMap<>();
+        publicKey.put("challenge", "bG9naW4tY2hhbA");
+        publicKey.put("rpId", PASSKEY_DOMAIN);
+        publicKey.put("timeout", 60000);
+        publicKey.put("userVerification", "required");
+        publicKey.put("allowCredentials", allowed);
+        writeJson(
+            exchange,
+            200,
+            Map.of(
+                "sessionId",
+                sid,
+                "sessionToken",
+                tok,
+                "challenges",
+                Map.of(
+                    "webAuthN",
+                    Map.of("publicKeyCredentialRequestOptions", Map.of("publicKey", publicKey)))));
+        return;
+      }
+
       writeJson(exchange, 400, Map.of("code", 3, "message", "unsupported checks"));
     }
 
@@ -370,7 +577,9 @@ class ZitadelSessionAuthTest {
           "user",
           Map.of("id", s.userId(), "loginName", s.loginName(), "displayName", s.displayName()));
       if (s.hasVerifiedFactor()) {
-        factors.put("password", Map.of("verifiedAt", Instant.now().toString()));
+        factors.put(
+            WEBAUTHN_VERIFIED.contains(sid) ? "webAuthN" : "password",
+            Map.of("verifiedAt", Instant.now().toString()));
       }
       writeJson(
           exchange,
@@ -1308,6 +1517,39 @@ class ZitadelSessionAuthTest {
           @Override
           public Optional<String> findLoginNameByEmail(String email) {
             return Optional.empty();
+          }
+
+          @Override
+          public WebAuthnChallenge createWebAuthnSession(
+              String loginName, String domain, int lifetimeSeconds) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public String checkWebAuthnSession(
+              String sessionId, Map<String, Object> assertion, int lifetimeSeconds) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public PasskeyRegistrationStart startPasskeyRegistration(String userId, String domain) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public void verifyPasskeyRegistration(
+              String userId, String passkeyId, Map<String, Object> credential, String name) {
+            throw new UnsupportedOperationException();
+          }
+
+          @Override
+          public List<PasskeyInfo> listPasskeys(String userId) {
+            return List.of();
+          }
+
+          @Override
+          public void removePasskey(String userId, String passkeyId) {
+            throw new UnsupportedOperationException();
           }
 
           @Override

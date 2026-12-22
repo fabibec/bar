@@ -2,9 +2,11 @@ package bar.app.security;
 
 import bar.app.common.AppConfig;
 import bar.app.common.AppException;
+import bar.app.common.ErrorResponse;
 import bar.app.security.ZitadelSessionService.AuthSessionResult;
 import bar.app.security.ZitadelSessionService.IdpCallbackResult;
 import bar.app.security.ZitadelSessionService.IdpStartFlowResult;
+import bar.app.security.ZitadelSessionService.PasskeyLoginStart;
 import bar.app.user.entity.UserDTO;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.annotation.security.PermitAll;
@@ -23,12 +25,14 @@ import jakarta.ws.rs.core.Response;
 import jakarta.ws.rs.core.UriInfo;
 import java.util.Locale;
 import java.util.Optional;
+import tools.jackson.databind.JsonNode;
 
 @Path("/api/auth")
 @Produces(MediaType.APPLICATION_JSON)
 public class AuthResource {
 
   private static final String IDP_COOKIE_PATH = "/api/auth/idp";
+  private static final String PASSKEY_COOKIE_PATH = "/api/auth/passkey/login";
 
   private final AppConfig appConfig;
   private final ZitadelSessionService sessionService;
@@ -52,6 +56,22 @@ public class AuthResource {
   public record IdpStartRequest(String provider) {}
 
   public record IdpStartResponse(String authUrl) {}
+
+  public record PasskeyLoginStartRequest(String identifier) {
+    @Override
+    public String toString() {
+      return "PasskeyLoginStartRequest[identifier=<redacted>]";
+    }
+  }
+
+  public record PasskeyLoginStartResponse(JsonNode publicKey) {}
+
+  public record PasskeyLoginFinishRequest(JsonNode credential) {
+    @Override
+    public String toString() {
+      return "PasskeyLoginFinishRequest[credential=<redacted>]";
+    }
+  }
 
   @Inject
   public AuthResource(
@@ -151,6 +171,61 @@ public class AuthResource {
   }
 
   @POST
+  @Path("/passkey/login/start")
+  @PermitAll
+  @Consumes(MediaType.APPLICATION_JSON)
+  public Response startPasskeyLogin(
+      PasskeyLoginStartRequest request, @Context RoutingContext routing, @Context UriInfo uriInfo) {
+    requireCsrf(routing);
+    PasskeyLoginStart result =
+        sessionService.startPasskeyLogin(
+            request != null ? request.identifier() : null, extractRemoteIp(routing));
+    boolean secure = isSecureRequest(routing, uriInfo);
+    return Response.ok(new PasskeyLoginStartResponse(result.publicKey()))
+        .cookie(
+            buildPasskeyCookie(
+                result.pendingCookieValue(),
+                ZitadelSessionService.PASSKEY_CHALLENGE_MAX_AGE_SECONDS,
+                secure))
+        .build();
+  }
+
+  @POST
+  @Path("/passkey/login/finish")
+  @PermitAll
+  @Consumes(MediaType.APPLICATION_JSON)
+  public Response finishPasskeyLogin(
+      PasskeyLoginFinishRequest request,
+      @CookieParam(ZitadelSessionService.PASSKEY_COOKIE_NAME) String pendingCookie,
+      @Context RoutingContext routing,
+      @Context UriInfo uriInfo) {
+    requireCsrf(routing);
+    boolean secure = isSecureRequest(routing, uriInfo);
+    try {
+      AuthSessionResult result =
+          sessionService.finishPasskeyLogin(
+              pendingCookie,
+              request != null ? request.credential() : null,
+              extractRemoteIp(routing));
+      return Response.ok(UserDTO.from(result.user()))
+          .cookie(buildSessionCookie(result.cookieValue(), result.lifetimeSeconds(), secure))
+          .cookie(buildPasskeyCookie("", 0, secure))
+          .build();
+    } catch (AppException e) {
+      // A failed attempt consumes the challenge; the browser must start over. Malformed
+      // credentials keep the cookie so a client bug does not force a new prompt.
+      if ("invalid_credential".equals(e.code())) {
+        throw e;
+      }
+      return Response.status(e.status())
+          .entity(ErrorResponse.of(e.code(), e.getMessage()))
+          .type(MediaType.APPLICATION_JSON)
+          .cookie(buildPasskeyCookie("", 0, secure))
+          .build();
+    }
+  }
+
+  @POST
   @Path("/logout")
   @PermitAll
   public Response logout(
@@ -166,6 +241,16 @@ public class AuthResource {
     sessionService.logout(sessionCookie);
     boolean secure = isSecureRequest(routing, uriInfo);
     return Response.noContent().cookie(buildSessionCookie("", 0, secure)).build();
+  }
+
+  /**
+   * The session mechanism only enforces CSRF when a session cookie is present. Passkey login runs
+   * before that, so it checks the header itself; the frontend always sends it.
+   */
+  private void requireCsrf(RoutingContext routing) {
+    if (!authMechanism.isCsrfValid(routing)) {
+      throw AppException.forbidden("csrf_rejected", "CSRF validation failed");
+    }
   }
 
   private String resolvePublicBaseUrl(RoutingContext routing, UriInfo uriInfo) {
@@ -241,6 +326,17 @@ public class AuthResource {
         .maxAge(maxAgeSeconds)
         .httpOnly(true)
         .sameSite(NewCookie.SameSite.LAX)
+        .secure(secure)
+        .build();
+  }
+
+  private static NewCookie buildPasskeyCookie(String value, int maxAgeSeconds, boolean secure) {
+    return new NewCookie.Builder(ZitadelSessionService.PASSKEY_COOKIE_NAME)
+        .value(value)
+        .path(PASSKEY_COOKIE_PATH)
+        .maxAge(maxAgeSeconds)
+        .httpOnly(true)
+        .sameSite(NewCookie.SameSite.STRICT)
         .secure(secure)
         .build();
   }

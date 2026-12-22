@@ -47,12 +47,14 @@ import {
   ZTableHeaderDirective,
   ZTableRowDirective,
 } from '../../shared/components';
+import { PasskeyManagerComponent } from './passkeys';
 
 @Component({
   selector: 'app-account',
   standalone: true,
   imports: [
     LucideAngularModule,
+    PasskeyManagerComponent,
     ZAlertComponent,
     ZBadgeComponent,
     ZButtonComponent,
@@ -337,6 +339,10 @@ import {
           />
         }
       </section>
+
+      @if (passkeysEnabled()) {
+        <app-passkey-manager />
+      }
     </section>
 
     <!-- Invoice Detail Modal -->
@@ -498,6 +504,7 @@ import {
 })
 export class AccountComponent implements OnInit {
   private readonly auth = inject(AuthService);
+  protected readonly passkeysEnabled = this.auth.passkeyLoginEnabled;
   private readonly billing = inject(BillingService);
   private readonly toast = inject(ToastService);
   private readonly logger = inject(LoggerService);

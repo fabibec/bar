@@ -10,14 +10,23 @@ import {
   isApiErrorDto,
   isAppConfigDto,
   isIdpStartResponse,
+  isRecord,
   isUserDto,
   type RegisterAccountRequest,
   type UserDto,
 } from './api.models';
 import { LoggerService } from './logger.service';
+import {
+  assertionToJson,
+  toRequestOptions,
+  WEBAUTHN,
+  WebAuthnFormatError,
+  webAuthnErrorMessage,
+} from './webauthn';
 
 export const DEV_USER_SESSION_KEY = 'bar_dev_user_id';
 export const DEV_USER_HEADER = 'X-Dev-User-Id';
+export const PASSKEY_IDENTIFIER_KEY = 'bar_passkey_identifier';
 
 export const EXTERNAL_NAVIGATOR = new InjectionToken<(url: string) => void>('EXTERNAL_NAVIGATOR', {
   providedIn: 'root',
@@ -62,7 +71,7 @@ export function parseSafeRedirectUrl(
   return null;
 }
 
-function extractBackendErrorMessage(err: unknown, fallback: string): string {
+export function extractBackendErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof HttpErrorResponse) {
     if (isApiErrorDto(err.error) && err.error.message.trim().length > 0) {
       return err.error.message.trim();
@@ -80,6 +89,16 @@ function extractBackendErrorMessage(err: unknown, fallback: string): string {
     }
   }
   return fallback;
+}
+
+function passkeyFallbackForStatus(status: number | undefined): string {
+  if (status === 429) {
+    return 'Zu viele Anmeldeversuche. Bitte warte kurz und versuche es erneut.';
+  }
+  if (status === 0 || (status !== undefined && status >= 500)) {
+    return 'Anmeldedienst derzeit nicht erreichbar.';
+  }
+  return 'Anmeldung mit Passkey nicht möglich.';
 }
 
 function loginFallbackForStatus(status: number | undefined): string {
@@ -118,6 +137,7 @@ export class AuthService {
   private readonly http = inject(HttpClient);
   private readonly logger = inject(LoggerService);
   private readonly navigateExternal = inject(EXTERNAL_NAVIGATOR);
+  private readonly webAuthn = inject(WEBAUTHN);
 
   private readonly _initialized = signal(false);
   private readonly _config = signal<AppConfigDto | null>(null);
@@ -146,6 +166,11 @@ export class AuthService {
   );
   readonly googleLoginEnabled = computed<boolean>(
     () => this._config()?.googleLoginEnabled ?? false,
+  );
+
+  /** Server allows passkeys and this browser can use them (secure context + WebAuthn API). */
+  readonly passkeyLoginEnabled = computed<boolean>(
+    () => (this._config()?.passkeyLoginEnabled ?? false) && this.webAuthn.supported(),
   );
 
   async initialize(): Promise<void> {
@@ -266,6 +291,96 @@ export class AuthService {
       this.logger.warn('auth', 'register_failed', { status });
       this._authError.set(extractBackendErrorMessage(err, registerFallbackForStatus(status)));
       return false;
+    }
+  }
+
+  async loginWithPasskey(identifier: string): Promise<boolean> {
+    const trimmedIdentifier = identifier.trim();
+    if (!trimmedIdentifier) {
+      this._authError.set('Bitte gib deine E-Mail-Adresse oder deinen Benutzernamen ein.');
+      return false;
+    }
+    if (!this.passkeyLoginEnabled()) {
+      this._authError.set('Passkeys sind in diesem Browser nicht verfügbar.');
+      return false;
+    }
+
+    this._authError.set(null);
+    let started: unknown;
+    try {
+      started = await firstValueFrom(
+        this.http.post<unknown>(
+          '/api/auth/passkey/login/start',
+          { identifier: trimmedIdentifier },
+          { withCredentials: true },
+        ),
+      );
+    } catch (err) {
+      const status = err instanceof HttpErrorResponse ? err.status : undefined;
+      this.logger.warn('auth', 'passkey_login_start_failed', { status });
+      this._authError.set(extractBackendErrorMessage(err, passkeyFallbackForStatus(status)));
+      return false;
+    }
+
+    let credential: Record<string, unknown>;
+    try {
+      const options = toRequestOptions(isRecord(started) ? started['publicKey'] : undefined);
+      credential = assertionToJson(await this.webAuthn.get(options));
+    } catch (err) {
+      this.logger.warn('auth', 'passkey_login_browser_failed', {
+        reason:
+          err instanceof WebAuthnFormatError
+            ? 'format'
+            : err instanceof Error
+              ? err.name
+              : 'unknown',
+      });
+      this._authError.set(
+        err instanceof WebAuthnFormatError
+          ? 'Ungültige Antwort vom Anmeldedienst erhalten.'
+          : webAuthnErrorMessage(err),
+      );
+      return false;
+    }
+
+    try {
+      const rawUser = await firstValueFrom(
+        this.http.post<unknown>(
+          '/api/auth/passkey/login/finish',
+          { credential },
+          { withCredentials: true },
+        ),
+      );
+      if (!isUserDto(rawUser)) {
+        this._authError.set('Ungültige Antwort vom Anmeldedienst erhalten.');
+        this.logger.warn('auth', 'passkey_login_invalid_payload');
+        return false;
+      }
+      this._currentUser.set(rawUser);
+      this.rememberPasskeyIdentifier(trimmedIdentifier);
+      return true;
+    } catch (err) {
+      const status = err instanceof HttpErrorResponse ? err.status : undefined;
+      this.logger.warn('auth', 'passkey_login_finish_failed', { status });
+      this._authError.set(extractBackendErrorMessage(err, passkeyFallbackForStatus(status)));
+      return false;
+    }
+  }
+
+  /** Last identifier used with a passkey on this device, so the login form can prefill it. */
+  lastPasskeyIdentifier(): string {
+    try {
+      return localStorage.getItem(PASSKEY_IDENTIFIER_KEY) ?? '';
+    } catch {
+      return '';
+    }
+  }
+
+  rememberPasskeyIdentifier(identifier: string): void {
+    try {
+      localStorage.setItem(PASSKEY_IDENTIFIER_KEY, identifier.trim());
+    } catch {
+      // Storage may be unavailable (private mode); prefill is only a convenience.
     }
   }
 

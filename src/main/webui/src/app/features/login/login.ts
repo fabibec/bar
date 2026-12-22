@@ -4,6 +4,7 @@ import {
   ChevronRight,
   Eye,
   EyeOff,
+  Fingerprint,
   LoaderCircle,
   LucideAngularModule,
   Search,
@@ -323,6 +324,21 @@ export function mapAuthErrorCode(code: string | null): string | null {
                       <span>Anmelden</span>
                     }
                   </button>
+
+                  @if (showPasskeyLogin()) {
+                    <button
+                      z-button
+                      variant="outline"
+                      type="button"
+                      class="w-full"
+                      data-testid="login-passkey-btn"
+                      [disabled]="busy()"
+                      (click)="loginWithPasskey()"
+                    >
+                      <lucide-icon [img]="fingerprintIcon" [size]="17" />
+                      <span>Mit Face ID / Fingerabdruck</span>
+                    </button>
+                  }
                 </form>
               } @else if (!showSocialSection()) {
                 <z-alert variant="warning">
@@ -510,6 +526,7 @@ export class LoginComponent implements OnInit {
   protected readonly clearIcon = X;
   protected readonly eyeIcon = Eye;
   protected readonly eyeOffIcon = EyeOff;
+  protected readonly fingerprintIcon = Fingerprint;
 
   protected readonly tabs = computed<ZTabItem[]>(() => {
     if (this.auth.isDevMode()) {
@@ -560,6 +577,10 @@ export class LoginComponent implements OnInit {
 
   protected readonly showSocialSection = computed<boolean>(() => this.showGoogleButton());
 
+  protected readonly showPasskeyLogin = computed<boolean>(
+    () => !this.auth.isDevMode() && this.auth.passkeyLoginEnabled(),
+  );
+
   protected readonly showPasswordLogin = computed<boolean>(
     () => this.auth.isDevMode() || this.auth.passwordLoginEnabled(),
   );
@@ -596,6 +617,9 @@ export class LoginComponent implements OnInit {
   ngOnInit(): void {
     const code = this.route.snapshot.queryParamMap.get('authError');
     this.queryAuthError.set(mapAuthErrorCode(code));
+    if (this.showPasskeyLogin() && !this.loginIdentifier()) {
+      this.loginIdentifier.set(this.auth.lastPasskeyIdentifier());
+    }
   }
 
   protected onTabChange(value: string): void {
@@ -647,6 +671,26 @@ export class LoginComponent implements OnInit {
       const ok = await this.auth.loginWithPassword(identifier, password);
       if (ok) {
         this.loginPassword.set('');
+        await this.router.navigateByUrl(this.auth.defaultRouteForCurrentUser());
+      }
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected async loginWithPasskey(): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+    this.clearAllErrors();
+    const identifier = this.loginIdentifier().trim();
+    if (!identifier) {
+      this.formError.set('Bitte gib zuerst deine E-Mail-Adresse oder deinen Benutzernamen ein.');
+      return;
+    }
+    this.busy.set(true);
+    try {
+      if (await this.auth.loginWithPasskey(identifier)) {
         await this.router.navigateByUrl(this.auth.defaultRouteForCurrentUser());
       }
     } finally {

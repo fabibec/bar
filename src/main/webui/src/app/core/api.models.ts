@@ -15,6 +15,7 @@ export interface AppConfigDto {
   passwordLoginEnabled?: boolean;
   registrationEnabled?: boolean;
   googleLoginEnabled?: boolean;
+  passkeyLoginEnabled?: boolean;
 }
 
 export type IdpProvider = 'google';
@@ -127,7 +128,7 @@ const APP_ROLE_SET = new Set<string>(APP_ROLES);
 const TREND_SET = new Set<string>(['warmer', 'colder', 'stable']);
 const SHUTDOWN_TIME_REGEX = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -169,7 +170,8 @@ export function isAppConfigDto(value: unknown): value is AppConfigDto {
     typeof value['barName'] === 'string' &&
     isOptionalBoolean(value['passwordLoginEnabled']) &&
     isOptionalBoolean(value['registrationEnabled']) &&
-    isOptionalBoolean(value['googleLoginEnabled'])
+    isOptionalBoolean(value['googleLoginEnabled']) &&
+    isOptionalBoolean(value['passkeyLoginEnabled'])
   );
 }
 

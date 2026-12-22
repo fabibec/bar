@@ -203,6 +203,8 @@ class AuthRbacSecurityTest {
     assertTrue(dtoFull.passwordLoginEnabled());
     assertTrue(dtoFull.registrationEnabled());
     assertTrue(dtoFull.googleLoginEnabled());
+    // No public URL configured -> no relying-party domain -> passkeys stay off.
+    assertFalse(dtoFull.passkeyLoginEnabled());
     String serialized = dtoFull.toString();
     assertFalse(serialized.contains("super-secret-pat"));
     assertFalse(serialized.contains("google-idp-999"));
@@ -214,6 +216,7 @@ class AuthRbacSecurityTest {
     assertFalse(dtoDev.passwordLoginEnabled());
     assertFalse(dtoDev.registrationEnabled());
     assertFalse(dtoDev.googleLoginEnabled());
+    assertFalse(dtoDev.passkeyLoginEnabled());
   }
 
   @Test

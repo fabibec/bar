@@ -31,7 +31,11 @@ Check: `curl -s https://bar.f-becker.dev/api/config` (login flags are false unti
    `ORG_USER_MANAGER` lacks `session.write`, so logins would fail.
 4. Org login settings: enable username/password and user registration.
 5. Optional: add the Google identity provider; copy its ID → `ZITADEL_GOOGLE_IDP_ID`.
-6. Set `BOOTSTRAP_ADMIN_EMAIL` to your login email, then `docker compose up -d app`.
+6. Passkeys (Face ID / fingerprint): login settings → allow *Passwordless*; add the app host
+   (`bar.f-becker.dev`, `bar-test.f-becker.dev`) as an instance *Trusted Domain*. The backend uses the
+   host of `APP_PUBLIC_URL` as WebAuthn domain; without an `https://` public URL passkeys stay off.
+   Passkeys are bound to that host, so ones made on the test instance don't work on prod.
+7. Set `BOOTSTRAP_ADMIN_EMAIL` to your login email, then `docker compose up -d app`.
 
 ## SMTP
 Uncomment the `SMTP_*` block in `.env`, set `SMTP_ENABLED=true`, `docker compose up -d app`.

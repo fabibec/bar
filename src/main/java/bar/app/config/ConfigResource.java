@@ -1,6 +1,7 @@
 package bar.app.config;
 
 import bar.app.common.AppConfig;
+import bar.app.security.Passkeys;
 import jakarta.annotation.security.PermitAll;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
@@ -37,7 +38,8 @@ public class ConfigResource {
         appConfig.barName(),
         sessionApiReady,
         sessionApiReady,
-        sessionApiReady && googleIdpIdPresent);
+        sessionApiReady && googleIdpIdPresent,
+        sessionApiReady && Passkeys.rpDomain(auth.publicUrl()).isPresent());
   }
 
   private static boolean isPresent(Optional<String> value) {

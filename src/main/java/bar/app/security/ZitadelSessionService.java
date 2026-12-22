@@ -9,6 +9,7 @@ import bar.app.security.ZitadelSessionClient.IdpIntentStartResult;
 import bar.app.security.ZitadelSessionClient.IdpLink;
 import bar.app.security.ZitadelSessionClient.SessionCredentials;
 import bar.app.security.ZitadelSessionClient.ValidatedSession;
+import bar.app.security.ZitadelSessionClient.WebAuthnChallenge;
 import bar.app.security.ZitadelSessionClient.ZitadelUserProfile;
 import bar.app.user.entity.AppUser;
 import bar.app.user.entity.UserValidation;
@@ -34,8 +35,10 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import org.jboss.logging.Logger;
+import tools.jackson.databind.JsonNode;
 
 @ApplicationScoped
 public class ZitadelSessionService {
@@ -43,6 +46,8 @@ public class ZitadelSessionService {
   public static final String SESSION_COOKIE_NAME = "BAR_SESSION";
   public static final String IDP_STATE_COOKIE_NAME = "BAR_IDP_STATE";
   public static final int IDP_STATE_MAX_AGE_SECONDS = 600;
+  public static final String PASSKEY_COOKIE_NAME = "BAR_PASSKEY";
+  public static final int PASSKEY_CHALLENGE_MAX_AGE_SECONDS = 300;
   public static final Duration VALIDATION_CACHE_TTL = Duration.ofSeconds(30);
   public static final int RATE_LIMIT_MAX_ATTEMPTS = 20;
   public static final Duration RATE_LIMIT_WINDOW = Duration.ofMinutes(5);
@@ -82,6 +87,14 @@ public class ZitadelSessionService {
   }
 
   public record AuthenticatedSession(AppUser user, String sessionId) {}
+
+  /** Browser request options plus the pending-session cookie that must stay server-side. */
+  public record PasskeyLoginStart(JsonNode publicKey, String pendingCookieValue) {
+    @Override
+    public String toString() {
+      return "PasskeyLoginStart[pendingCookie=<redacted>]";
+    }
+  }
 
   public record IdpStartFlowResult(String authUrl, String state) {
     @Override
@@ -145,27 +158,102 @@ public class ZitadelSessionService {
 
     SessionCredentials creds =
         client.createPasswordSession(resolveLoginName(identifier), password, lifetime);
+    return establishSession(
+        creds,
+        lifetime,
+        "login",
+        () ->
+            AppException.unauthorized(
+                "invalid_credentials", "E-Mail/Benutzername oder Passwort ungültig"));
+  }
+
+  /**
+   * Step 1 of passkey login: creates a Zitadel session holding only the user check and a WebAuthn
+   * challenge. The session ID and token go into an HttpOnly cookie; the browser only gets the
+   * request options. Unknown users and users without passkeys fail with the same generic error.
+   */
+  public PasskeyLoginStart startPasskeyLogin(String rawIdentifier, String clientIp) {
+    String domain = requirePasskeyDomain();
+    checkAndRecordRateLimit("passkey_login", clientIp);
+    String identifier = validateIdentifier(rawIdentifier);
+
+    WebAuthnChallenge challenge =
+        client.createWebAuthnSession(
+            resolveLoginName(identifier), domain, PASSKEY_CHALLENGE_MAX_AGE_SECONDS);
+    LOG.info("component=auth op=passkey_login_start status=success");
+    return new PasskeyLoginStart(
+        challenge.publicKey(), formatSessionCookie(challenge.credentials()));
+  }
+
+  /**
+   * Step 2 of passkey login: checks the browser assertion against the pending session. The pending
+   * session is not terminated when the check fails: it has no verified factor, expires after {@link
+   * #PASSKEY_CHALLENGE_MAX_AGE_SECONDS}, and terminating it would let a replayed or
+   * double-submitted request end a session that a parallel request just verified.
+   */
+  public AuthSessionResult finishPasskeyLogin(
+      String rawPendingCookie, JsonNode credential, String clientIp) {
+    requirePasskeyDomain();
+    checkAndRecordRateLimit("passkey_login", clientIp);
+
+    ParsedSessionCookie pending =
+        parseSessionCookie(rawPendingCookie)
+            .orElseThrow(() -> {
+              LOG.info("component=auth op=passkey_login_finish status=missing_pending_session");
+              return passkeyFailed();
+            });
+    Map<String, Object> assertion = Passkeys.parseAssertion(credential);
+    int lifetime = appConfig.auth().sessionLifetimeSeconds();
+
+    String verifiedToken = client.checkWebAuthnSession(pending.sessionId(), assertion, lifetime);
+    return establishSession(
+        new SessionCredentials(pending.sessionId(), verifiedToken),
+        lifetime,
+        "passkey_login",
+        ZitadelSessionService::passkeyFailed);
+  }
+
+  /** Relying-party domain for passkeys; fails when passkeys cannot work in this deployment. */
+  String requirePasskeyDomain() {
+    requireSessionApiReady();
+    return Passkeys.rpDomain(appConfig.auth().publicUrl())
+        .orElseThrow(() ->
+            new AppException(
+                Response.Status.SERVICE_UNAVAILABLE,
+                "passkeys_not_configured",
+                "Passkeys sind nicht konfiguriert"));
+  }
+
+  /**
+   * Validates a freshly checked session, provisions the local user and builds the cookie. Any
+   * failure after the check terminates the session so that it cannot be reused.
+   */
+  private AuthSessionResult establishSession(
+      SessionCredentials creds, int lifetime, String op, Supplier<AppException> invalid) {
     ValidatedSession validated =
         client
             .validateSession(creds.sessionId(), creds.sessionToken())
             .orElseThrow(() -> {
               client.terminateSession(creds.sessionId(), creds.sessionToken());
-              return AppException.unauthorized(
-                  "invalid_credentials", "E-Mail/Benutzername oder Passwort ungültig");
+              return invalid.get();
             });
 
     ZitadelUserProfile profile = client.getUser(validated.userId());
     AppUser user = userService.findOrProvisionFromOidc(toOidcClaims(profile));
     if (!user.active) {
       client.terminateSession(creds.sessionId(), creds.sessionToken());
-      LOG.warnf("component=auth op=login status=inactive_user userId=%d", user.id);
+      LOG.warnf("component=auth op=%s status=inactive_user userId=%d", op, user.id);
       throw AppException.forbidden("user_inactive", "Dieses Konto wurde deaktiviert");
     }
 
     String cookieValue = formatSessionCookie(creds);
     cacheValidation(cookieValue, validated);
-    LOG.infof("component=auth op=login status=success userId=%d", user.id);
+    LOG.infof("component=auth op=%s status=success userId=%d", op, user.id);
     return new AuthSessionResult(user, cookieValue, lifetime);
+  }
+
+  private static AppException passkeyFailed() {
+    return AppException.unauthorized("passkey_failed", "Anmeldung mit Passkey nicht möglich");
   }
 
   public AuthSessionResult register(
@@ -514,7 +602,7 @@ public class ZitadelSessionService {
         && auth.zitadelServiceToken().map(s -> !s.isBlank()).orElse(false);
   }
 
-  private void requireSessionApiReady() {
+  void requireSessionApiReady() {
     AppConfig.Auth auth = appConfig.auth();
     if (!"zitadel".equals(auth.mode())) {
       throw AppException.notFound("auth_not_enabled", "Zitadel Session Auth ist nicht aktiviert");
