@@ -116,9 +116,9 @@ public class DrinkEntryService {
   public List<DrinkEntryDTO> listEntries(
       String rawUserId, String rawFrom, String rawTo, boolean onlyOpen, String rawLimit) {
     Long userId =
-        DrinkEntryValidation.parseOptionalPositiveId(rawUserId, "invalid_user_id", "userId");
-    Instant from = DrinkEntryValidation.parseInstant(rawFrom, "from");
-    Instant to = DrinkEntryValidation.parseInstant(rawTo, "to");
+        DrinkEntryValidation.parseOptionalPositiveId(rawUserId, "invalid_user_id", "Benutzer-ID");
+    Instant from = DrinkEntryValidation.parseInstant(rawFrom, "Startdatum");
+    Instant to = DrinkEntryValidation.parseInstant(rawTo, "Enddatum");
     DrinkEntryValidation.validateDateRange(from, to);
     int limit = DrinkEntryValidation.parseLimit(rawLimit, DrinkEntryValidation.DEFAULT_LIST_LIMIT);
 
@@ -157,10 +157,10 @@ public class DrinkEntryService {
 
   @Transactional
   public void deleteEntry(Long id, AppUser caller) {
-    CatalogValidation.requirePositiveId(id, "invalid_entry_id", "Entry ID");
+    CatalogValidation.requirePositiveId(id, "invalid_entry_id", "Eintrags-ID");
     DrinkEntry entry = DrinkEntry.findById(id);
     if (entry == null || entry.deletedAt != null) {
-      throw AppException.notFound("entry_not_found", "Drink entry not found");
+      throw AppException.notFound("entry_not_found", "Eintrag nicht gefunden");
     }
 
     Instant now = Instant.now();
@@ -186,10 +186,10 @@ public class DrinkEntryService {
     int unitPriceCents;
     if (input.drinkId() != null) {
       if (drink == null) {
-        throw AppException.notFound("drink_not_found", "Drink not found");
+        throw AppException.notFound("drink_not_found", "Getränk nicht gefunden");
       }
       if (!drink.active) {
-        throw AppException.badRequest("drink_inactive", "Drink is currently inactive");
+        throw AppException.badRequest("drink_inactive", "Dieses Getränk ist derzeit deaktiviert");
       }
       label = drink.name;
       unitPriceCents = drink.priceCents;
@@ -201,7 +201,7 @@ public class DrinkEntryService {
     try {
       totalCents = Math.multiplyExact(input.quantity(), unitPriceCents);
     } catch (ArithmeticException ex) {
-      throw AppException.badRequest("price_overflow", "Total amount overflows supported range");
+      throw AppException.badRequest("price_overflow", "Gesamtbetrag ist zu groß");
     }
     return new ResolvedLineItem(label, unitPriceCents, totalCents);
   }

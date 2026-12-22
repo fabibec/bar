@@ -236,7 +236,8 @@ public class AuthResource {
         && sessionCookie != null
         && !sessionCookie.isBlank()
         && !authMechanism.isCsrfValid(routing)) {
-      throw AppException.forbidden("csrf_rejected", "CSRF validation failed");
+      throw AppException.forbidden(
+          "csrf_rejected", "Sicherheitsprüfung fehlgeschlagen. Bitte lade die Seite neu.");
     }
     sessionService.logout(sessionCookie);
     boolean secure = isSecureRequest(routing, uriInfo);
@@ -249,7 +250,8 @@ public class AuthResource {
    */
   private void requireCsrf(RoutingContext routing) {
     if (!authMechanism.isCsrfValid(routing)) {
-      throw AppException.forbidden("csrf_rejected", "CSRF validation failed");
+      throw AppException.forbidden(
+          "csrf_rejected", "Sicherheitsprüfung fehlgeschlagen. Bitte lade die Seite neu.");
     }
   }
 

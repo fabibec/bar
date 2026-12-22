@@ -23,24 +23,24 @@ public final class UserValidation {
   public static String validateAvatarColor(String color) {
     if (color == null || !AVATAR_COLOR_PATTERN.matcher(color).matches()) {
       throw AppException.badRequest(
-          "invalid_avatar_color", "Avatar color must be a 6-digit hex code like #3B82F6");
+          "invalid_avatar_color", "Avatarfarbe muss ein 6-stelliger Hex-Code wie #3B82F6 sein");
     }
     return color;
   }
 
   public static String validateDisplayName(String displayName) {
     if (displayName == null) {
-      throw AppException.badRequest("invalid_display_name", "Display name is required");
+      throw AppException.badRequest("invalid_display_name", "Anzeigename ist erforderlich");
     }
     if (containsControlChars(displayName)) {
       throw AppException.badRequest(
-          "invalid_display_name", "Display name must not contain control characters");
+          "invalid_display_name", "Anzeigename darf keine Steuerzeichen enthalten");
     }
     String trimmed = displayName.trim();
     if (trimmed.isEmpty() || trimmed.length() > MAX_DISPLAY_NAME_LENGTH) {
       throw AppException.badRequest(
           "invalid_display_name",
-          "Display name must be between 1 and " + MAX_DISPLAY_NAME_LENGTH + " characters");
+          "Anzeigename muss zwischen 1 und " + MAX_DISPLAY_NAME_LENGTH + " Zeichen lang sein");
     }
     return trimmed;
   }
@@ -49,29 +49,29 @@ public final class UserValidation {
     if (username == null || !USERNAME_PATTERN.matcher(username).matches()) {
       throw AppException.badRequest(
           "invalid_username",
-          "Username must be 2-64 characters matching letters, digits, dot, underscore, or hyphen");
+          "Benutzername muss 2 bis 64 Zeichen lang sein und darf nur Buchstaben, Ziffern, Punkt, Unterstrich oder Bindestrich enthalten");
     }
     return username;
   }
 
   public static String validateEmail(String email) {
     if (email == null || email.isEmpty()) {
-      throw AppException.badRequest("invalid_email", "Email address is invalid");
+      throw AppException.badRequest("invalid_email", "E-Mail-Adresse ist ungültig");
     }
     if (email.length() > MAX_EMAIL_LENGTH
         || containsControlChars(email)
         || !EMAIL_PATTERN.matcher(email).matches()) {
-      throw AppException.badRequest("invalid_email", "Email address is invalid");
+      throw AppException.badRequest("invalid_email", "E-Mail-Adresse ist ungültig");
     }
     return email;
   }
 
   public static Set<String> validateRoles(List<String> rawRoles) {
     if (rawRoles == null || rawRoles.isEmpty()) {
-      throw AppException.badRequest("invalid_roles", "At least one role is required");
+      throw AppException.badRequest("invalid_roles", "Mindestens eine Rolle ist erforderlich");
     }
     if (rawRoles.size() > MAX_ROLES_PER_REQUEST) {
-      throw AppException.badRequest("invalid_roles", "Too many roles specified");
+      throw AppException.badRequest("invalid_roles", "Zu viele Rollen angegeben");
     }
     Set<String> normalized = new LinkedHashSet<>();
     for (String raw : rawRoles) {
@@ -82,18 +82,21 @@ public final class UserValidation {
 
   public static Long parsePositiveUserId(String raw) {
     if (raw == null || !POSITIVE_ID_PATTERN.matcher(raw).matches()) {
-      throw AppException.badRequest("invalid_user_id", "User ID must be a positive integer");
+      throw AppException.badRequest(
+          "invalid_user_id", "Benutzer-ID muss eine positive Ganzzahl sein");
     }
     try {
       return Long.parseLong(raw);
     } catch (NumberFormatException ex) {
-      throw AppException.badRequest("invalid_user_id", "User ID must be a positive integer");
+      throw AppException.badRequest(
+          "invalid_user_id", "Benutzer-ID muss eine positive Ganzzahl sein");
     }
   }
 
   public static Long requirePositiveUserId(Long id) {
     if (id == null || id <= 0) {
-      throw AppException.badRequest("invalid_user_id", "User ID must be a positive integer");
+      throw AppException.badRequest(
+          "invalid_user_id", "Benutzer-ID muss eine positive Ganzzahl sein");
     }
     return id;
   }

@@ -34,10 +34,11 @@ public final class HeatingRequests {
         || target > HeatingController.MAX_TARGET_C) {
       throw AppException.badRequest(
           "invalid_target_temperature",
-          "Target temperature must be between "
+          "Zieltemperatur muss zwischen "
               + HeatingController.MIN_TARGET_C
-              + " and "
-              + HeatingController.MAX_TARGET_C);
+              + " und "
+              + HeatingController.MAX_TARGET_C
+              + " °C liegen");
     }
   }
 
@@ -48,17 +49,18 @@ public final class HeatingRequests {
         || hysteresisC > HeatingController.MAX_HYSTERESIS_C) {
       throw AppException.badRequest(
           "invalid_hysteresis",
-          "Hysteresis must be between "
+          "Hysterese muss zwischen "
               + HeatingController.MIN_HYSTERESIS_C
-              + " and "
-              + HeatingController.MAX_HYSTERESIS_C);
+              + " und "
+              + HeatingController.MAX_HYSTERESIS_C
+              + " °C liegen");
     }
   }
 
   public static void validateDeltaTarget(Double delta) {
     if (delta == null || !Double.isFinite(delta) || Math.abs(delta) > MAX_TARGET_DELTA_C) {
       throw AppException.badRequest(
-          "invalid_target_delta", "Target delta must be a finite number in [-20, 20]");
+          "invalid_target_delta", "Temperaturänderung muss zwischen -20 und 20 liegen");
     }
   }
 
@@ -66,29 +68,30 @@ public final class HeatingRequests {
     if (deltaHours == null || deltaHours == 0 || Math.abs(deltaHours) > MAX_TIMER_DELTA_HOURS) {
       throw AppException.badRequest(
           "invalid_timer_delta",
-          "Timer deltaHours must be non-zero in [-"
+          "Timer-Änderung muss ungleich 0 sein und zwischen -"
               + MAX_TIMER_DELTA_HOURS
-              + ", "
+              + " und "
               + MAX_TIMER_DELTA_HOURS
-              + "]");
+              + " Stunden liegen");
     }
   }
 
   public static void validateShutdownTime(String shutdownTime) {
     if (!isValidShutdownTime(shutdownTime)) {
       throw AppException.badRequest(
-          "invalid_shutdown_time", "shutdownTime must match HH:mm (00:00..23:59)");
+          "invalid_shutdown_time", "Abschaltzeit muss im Format HH:mm sein (00:00 bis 23:59)");
     }
   }
 
   public static void validateConfigUpdate(UpdateConfigRequest req) {
     if (req == null) {
-      throw AppException.badRequest("missing_body", "Request body is required");
+      throw AppException.badRequest("missing_body", "Anfragedaten sind erforderlich");
     }
     if (req.targetTemperature() == null
         && req.hysteresisC() == null
         && req.shutdownTime() == null) {
-      throw AppException.badRequest("empty_update", "At least one config field is required");
+      throw AppException.badRequest(
+          "empty_update", "Mindestens ein Einstellungsfeld ist erforderlich");
     }
     if (req.targetTemperature() != null) {
       validateTarget(req.targetTemperature());

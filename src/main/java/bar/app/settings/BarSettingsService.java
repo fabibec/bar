@@ -47,7 +47,7 @@ public class BarSettingsService {
   @Transactional
   public BarSettingsDTO updateSettings(UpdateBarSettingsRequest request, Long actorUserId) {
     if (request == null) {
-      throw AppException.badRequest("invalid_request", "Request body is required");
+      throw AppException.badRequest("invalid_request", "Anfragedaten sind erforderlich");
     }
 
     String barName = requireTrimmedLength(request.barName(), "barName", 1, MAX_BAR_NAME_LENGTH);
@@ -56,7 +56,7 @@ public class BarSettingsService {
         || request.invoiceDueDays() > MAX_DUE_DAYS) {
       throw AppException.badRequest(
           "invalid_due_days",
-          "invoiceDueDays must be between " + MIN_DUE_DAYS + " and " + MAX_DUE_DAYS);
+          "Zahlungsziel (Tage) muss zwischen " + MIN_DUE_DAYS + " und " + MAX_DUE_DAYS + " liegen");
     }
 
     String paypalMeTemplate =
@@ -64,7 +64,7 @@ public class BarSettingsService {
     if (!paypalMeTemplate.isEmpty() && !MoneyUtils.isValidPaypalTemplate(paypalMeTemplate)) {
       throw AppException.badRequest(
           "invalid_paypal_template",
-          "paypalMeTemplate must use https://paypal.me/ or https://www.paypal.me/");
+          "PayPal-Link muss mit https://paypal.me/ oder https://www.paypal.me/ beginnen");
     }
 
     String iban = normalizeOptional(request.iban(), "iban", MAX_IBAN_LENGTH);
@@ -75,7 +75,8 @@ public class BarSettingsService {
     boolean setPin = request.newKioskPin() != null && !request.newKioskPin().isEmpty();
     if (clearPin && setPin) {
       throw AppException.badRequest(
-          "conflicting_pin_action", "Cannot set and clear kiosk PIN in the same request");
+          "conflicting_pin_action",
+          "Kiosk-PIN kann nicht gleichzeitig gesetzt und entfernt werden");
     }
 
     BarSettings settings = em.find(BarSettings.class, BarSettings.SINGLETON_ID);
@@ -96,7 +97,9 @@ public class BarSettingsService {
       if (fromName.isEmpty() || fromName.length() > MAX_EMAIL_FROM_NAME_LENGTH) {
         throw AppException.badRequest(
             "invalid_email_from_name",
-            "emailFromName must be between 1 and " + MAX_EMAIL_FROM_NAME_LENGTH + " characters");
+            "Absendername muss zwischen 1 und "
+                + MAX_EMAIL_FROM_NAME_LENGTH
+                + " Zeichen lang sein");
       }
       settings.emailFromName = fromName;
     }
@@ -136,12 +139,14 @@ public class BarSettingsService {
   private static String requireTrimmedLength(String raw, String field, int min, int max) {
     if (raw == null || containsControlChar(raw)) {
       throw AppException.badRequest(
-          "invalid_" + field, field + " must be between " + min + " and " + max + " characters");
+          "invalid_" + field,
+          fieldLabel(field) + " muss zwischen " + min + " und " + max + " Zeichen lang sein");
     }
     String trimmed = raw.trim();
     if (trimmed.length() < min || trimmed.length() > max) {
       throw AppException.badRequest(
-          "invalid_" + field, field + " must be between " + min + " and " + max + " characters");
+          "invalid_" + field,
+          fieldLabel(field) + " muss zwischen " + min + " und " + max + " Zeichen lang sein");
     }
     return trimmed;
   }
@@ -151,26 +156,39 @@ public class BarSettingsService {
       return "";
     }
     if (containsControlChar(raw)) {
-      throw AppException.badRequest("invalid_" + field, field + " contains invalid characters");
+      throw AppException.badRequest(
+          "invalid_" + field, fieldLabel(field) + " enthält ungültige Zeichen");
     }
     String trimmed = raw.trim();
     if (trimmed.length() > max) {
       throw AppException.badRequest(
-          "invalid_" + field, field + " exceeds max length of " + max + " characters");
+          "invalid_" + field, fieldLabel(field) + " darf höchstens " + max + " Zeichen lang sein");
     }
     return trimmed;
   }
 
   private static String normalizeMultiline(String raw, String field, int max) {
     if (raw.indexOf('\0') >= 0) {
-      throw AppException.badRequest("invalid_" + field, field + " contains invalid characters");
+      throw AppException.badRequest(
+          "invalid_" + field, fieldLabel(field) + " enthält ungültige Zeichen");
     }
     String trimmed = raw.trim();
     if (trimmed.length() > max) {
       throw AppException.badRequest(
-          "invalid_" + field, field + " exceeds max length of " + max + " characters");
+          "invalid_" + field, fieldLabel(field) + " darf höchstens " + max + " Zeichen lang sein");
     }
     return trimmed;
+  }
+
+  private static String fieldLabel(String field) {
+    return switch (field) {
+      case "barName" -> "Barname";
+      case "paypalMeTemplate" -> "PayPal-Link";
+      case "iban" -> "IBAN";
+      case "accountHolder" -> "Kontoinhaber";
+      case "emailIntro" -> "E-Mail-Einleitung";
+      default -> field;
+    };
   }
 
   private static boolean containsControlChar(String s) {

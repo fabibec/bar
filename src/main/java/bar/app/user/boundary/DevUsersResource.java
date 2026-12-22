@@ -29,7 +29,7 @@ public class DevUsersResource {
   @PermitAll
   public List<DevUserDTO> listDevUsers() {
     if (!"dev".equals(appConfig.auth().mode())) {
-      throw AppException.notFound("not_found", "Dev user endpoint is disabled");
+      throw AppException.notFound("not_found", "Dev-Benutzer-Endpunkt ist deaktiviert");
     }
     return userService.listDevUsers();
   }

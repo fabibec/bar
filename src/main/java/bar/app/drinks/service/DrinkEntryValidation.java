@@ -35,21 +35,25 @@ public final class DrinkEntryValidation {
   public static ValidatedEntryInput validateCreateRequest(
       CreateDrinkEntryRequest request, AppUser caller) {
     if (request == null) {
-      throw AppException.badRequest("invalid_entry", "Entry payload is required");
+      throw AppException.badRequest("invalid_entry", "Eintragsdaten sind erforderlich");
     }
     if (caller == null) {
-      throw AppException.unauthorized("unauthorized", "Authentication required");
+      throw AppException.unauthorized("unauthorized", "Anmeldung erforderlich");
     }
 
     Long targetUserId =
         CatalogValidation.requirePositiveId(
-            request.targetUserId(), "invalid_target_user", "targetUserId");
+            request.targetUserId(), "invalid_target_user", "Zielbenutzer-ID");
 
     int quantity = request.quantity() == null ? 1 : request.quantity();
     if (quantity == 0 || quantity < MIN_QUANTITY || quantity > MAX_QUANTITY) {
       throw AppException.badRequest(
           "invalid_quantity",
-          "quantity must be between " + MIN_QUANTITY + " and " + MAX_QUANTITY + " and non-zero");
+          "Menge muss zwischen "
+              + MIN_QUANTITY
+              + " und "
+              + MAX_QUANTITY
+              + " liegen und ungleich 0 sein");
     }
 
     Long drinkId = request.drinkId();
@@ -57,11 +61,11 @@ public final class DrinkEntryValidation {
     Integer customPriceCents = null;
 
     if (drinkId != null) {
-      CatalogValidation.requirePositiveId(drinkId, "invalid_drink_id", "drinkId");
+      CatalogValidation.requirePositiveId(drinkId, "invalid_drink_id", "Getränke-ID");
       if (request.customPriceCents() != null || request.customLabel() != null) {
         throw AppException.badRequest(
             "price_override_forbidden",
-            "customLabel and customPriceCents are not allowed when drinkId is set");
+            "Eigene Bezeichnung und eigener Preis sind bei einem Getränk aus der Karte nicht erlaubt");
       }
     } else {
       if (quantity < 0) {
@@ -82,20 +86,21 @@ public final class DrinkEntryValidation {
 
   public static void validateTargetUser(AppUser target) {
     if (target == null) {
-      throw AppException.notFound("target_user_not_found", "Target user not found");
+      throw AppException.notFound("target_user_not_found", "Zielbenutzer nicht gefunden");
     }
     if (!target.active) {
-      throw AppException.badRequest("target_user_inactive", "Target user is deactivated");
+      throw AppException.badRequest("target_user_inactive", "Zielbenutzer ist deaktiviert");
     }
     if (!target.hasAnyRole(Role.DRINK_TARGET_ROLES)) {
       throw AppException.badRequest(
-          "invalid_target_user", "Target user cannot receive drink entries");
+          "invalid_target_user", "Für diesen Benutzer können keine Getränke gebucht werden");
     }
   }
 
   public static void assertCanDelete(AppUser caller, DrinkEntry entry, Instant now) {
     if (entry.invoiceId != null) {
-      throw AppException.conflict("entry_already_billed", "Billed drink entries cannot be deleted");
+      throw AppException.conflict(
+          "entry_already_billed", "Bereits abgerechnete Einträge können nicht gelöscht werden");
     }
     if (caller.hasRole(Role.ADMIN) || caller.hasRole(Role.TREASURER)) {
       return;
@@ -110,7 +115,7 @@ public final class DrinkEntryValidation {
       return;
     }
     throw AppException.forbidden(
-        "entry_delete_forbidden", "You do not have permission to delete this entry");
+        "entry_delete_forbidden", "Du darfst diesen Eintrag nicht löschen");
   }
 
   public static String resolveSource(String rawSource, AppUser caller) {
@@ -124,7 +129,7 @@ public final class DrinkEntryValidation {
     }
     String normalized = rawSource.trim().toUpperCase(Locale.ROOT);
     if (!"APP".equals(normalized) && !"KIOSK".equals(normalized)) {
-      throw AppException.badRequest("invalid_source", "source must be APP or KIOSK");
+      throw AppException.badRequest("invalid_source", "Quelle muss APP oder KIOSK sein");
     }
     return normalized;
   }
@@ -146,7 +151,7 @@ public final class DrinkEntryValidation {
     }
     if (cleaned.length() > MAX_NOTE_LENGTH) {
       throw AppException.badRequest(
-          "invalid_note", "note must be at most " + MAX_NOTE_LENGTH + " characters");
+          "invalid_note", "Notiz darf höchstens " + MAX_NOTE_LENGTH + " Zeichen lang sein");
     }
     return cleaned;
   }
@@ -159,7 +164,7 @@ public final class DrinkEntryValidation {
     try {
       parsed = Integer.parseInt(rawLimit.trim());
     } catch (NumberFormatException e) {
-      throw AppException.badRequest("invalid_limit", "limit must be an integer");
+      throw AppException.badRequest("invalid_limit", "Limit muss eine Ganzzahl sein");
     }
     if (parsed < MIN_LIMIT) {
       return MIN_LIMIT;
@@ -174,11 +179,11 @@ public final class DrinkEntryValidation {
     try {
       long id = Long.parseLong(raw.trim());
       if (id <= 0) {
-        throw AppException.badRequest(code, paramName + " must be a positive integer");
+        throw AppException.badRequest(code, paramName + " muss eine positive Ganzzahl sein");
       }
       return id;
     } catch (NumberFormatException e) {
-      throw AppException.badRequest(code, paramName + " must be a positive integer");
+      throw AppException.badRequest(code, paramName + " muss eine positive Ganzzahl sein");
     }
   }
 
@@ -190,30 +195,31 @@ public final class DrinkEntryValidation {
       return Instant.parse(raw.trim());
     } catch (DateTimeParseException e) {
       throw AppException.badRequest(
-          "invalid_timestamp", paramName + " must be a valid ISO-8601 UTC timestamp");
+          "invalid_timestamp", paramName + " muss ein gültiger ISO-8601-Zeitstempel (UTC) sein");
     }
   }
 
   public static void validateDateRange(Instant from, Instant to) {
     if (from != null && to != null && from.isAfter(to)) {
-      throw AppException.badRequest("invalid_date_range", "from must not be after to");
+      throw AppException.badRequest(
+          "invalid_date_range", "Startdatum darf nicht nach dem Enddatum liegen");
     }
   }
 
   private static String validateCustomLabel(String raw) {
     if (raw == null) {
       throw AppException.badRequest(
-          "invalid_custom_label", "customLabel is required when drinkId is omitted");
+          "invalid_custom_label", "Bezeichnung ist erforderlich, wenn kein Getränk gewählt ist");
     }
     if (CatalogValidation.containsControlChars(raw)) {
       throw AppException.badRequest(
-          "invalid_custom_label", "customLabel must not contain control characters");
+          "invalid_custom_label", "Bezeichnung darf keine Steuerzeichen enthalten");
     }
     String trimmed = raw.trim();
     if (trimmed.isEmpty() || trimmed.length() > MAX_CUSTOM_LABEL_LENGTH) {
       throw AppException.badRequest(
           "invalid_custom_label",
-          "customLabel must be between 1 and " + MAX_CUSTOM_LABEL_LENGTH + " characters");
+          "Bezeichnung muss zwischen 1 und " + MAX_CUSTOM_LABEL_LENGTH + " Zeichen lang sein");
     }
     return trimmed;
   }

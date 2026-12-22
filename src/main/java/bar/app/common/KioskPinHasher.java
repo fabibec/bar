@@ -24,7 +24,7 @@ public final class KioskPinHasher {
 
   public static String hash(String pin) {
     if (!isValidPinFormat(pin)) {
-      throw AppException.badRequest("invalid_pin", "PIN must be 4 to 8 digits");
+      throw AppException.badRequest("invalid_pin", "PIN muss aus 4 bis 8 Ziffern bestehen");
     }
     byte[] salt = new byte[SALT_BYTES];
     new SecureRandom().nextBytes(salt);
@@ -72,7 +72,7 @@ public final class KioskPinHasher {
       SecretKeyFactory skf = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256");
       return skf.generateSecret(spec).getEncoded();
     } catch (GeneralSecurityException e) {
-      throw AppException.internalError("pin_hash_error", "Failed to hash PIN", e);
+      throw AppException.internalError("pin_hash_error", "PIN konnte nicht verarbeitet werden", e);
     } finally {
       spec.clearPassword();
     }

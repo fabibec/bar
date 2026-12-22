@@ -41,7 +41,7 @@ public class ZitadelSessionHttpAuthenticationMechanism implements HttpAuthentica
           "/api/auth/login", "/api/auth/register", "/api/auth/idp/start", "/api/auth/idp/callback");
 
   private static final String CSRF_REJECTED_JSON =
-      "{\"error\":{\"code\":\"csrf_rejected\",\"message\":\"CSRF validation failed\"}}";
+      "{\"error\":{\"code\":\"csrf_rejected\",\"message\":\"Sicherheitsprüfung fehlgeschlagen. Bitte lade die Seite neu.\"}}";
 
   private final AppConfig appConfig;
   private final ZitadelSessionService sessionService;
@@ -264,6 +264,8 @@ public class ZitadelSessionHttpAuthenticationMechanism implements HttpAuthentica
           .end(CSRF_REJECTED_JSON);
     }
     return Uni.createFrom()
-        .failure(new AuthenticationCompletionException("CSRF validation failed"));
+        .failure(
+            new AuthenticationCompletionException(
+                "Sicherheitsprüfung fehlgeschlagen. Bitte lade die Seite neu."));
   }
 }

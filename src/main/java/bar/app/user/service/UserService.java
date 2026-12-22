@@ -126,7 +126,7 @@ public class UserService {
   public UserDTO updateUser(Long id, UpdateUserRequest request) {
     UserValidation.requirePositiveUserId(id);
     if (request == null) {
-      throw AppException.badRequest("invalid_request", "Request body is required");
+      throw AppException.badRequest("invalid_request", "Anfragedaten sind erforderlich");
     }
     AppUser user = requireUser(id);
 
@@ -222,7 +222,7 @@ public class UserService {
     boolean willBeAdmin = next.contains(Role.ADMIN.value());
     if (active && wasAdmin && !willBeAdmin && activeAdminCount <= 1) {
       throw AppException.conflict(
-          "last_admin", "Cannot remove admin role from the last active admin");
+          "last_admin", "Dem letzten aktiven Admin kann die Admin-Rolle nicht entzogen werden");
     }
     return Collections.unmodifiableSet(next);
   }
@@ -234,14 +234,15 @@ public class UserService {
       long activeAdminCount) {
     boolean isAdmin = currentRoles != null && currentRoles.contains(Role.ADMIN.value());
     if (currentlyActive && !targetActive && isAdmin && activeAdminCount <= 1) {
-      throw AppException.conflict("last_admin", "Cannot deactivate the last active admin");
+      throw AppException.conflict(
+          "last_admin", "Der letzte aktive Admin kann nicht deaktiviert werden");
     }
   }
 
   private AppUser requireUser(Long id) {
     AppUser user = AppUser.findById(id);
     if (user == null) {
-      throw AppException.notFound("user_not_found", "User not found");
+      throw AppException.notFound("user_not_found", "Benutzer nicht gefunden");
     }
     return user;
   }
@@ -314,7 +315,7 @@ public class UserService {
       byte[] hash = digest.digest((input == null ? "" : input).getBytes(StandardCharsets.UTF_8));
       return HexFormat.of().formatHex(hash).substring(0, Math.min(hexChars, 64));
     } catch (NoSuchAlgorithmException e) {
-      throw AppException.internalError("hash_error", "SHA-256 unavailable", e);
+      throw AppException.internalError("hash_error", "Interner Fehler bei der Verarbeitung", e);
     }
   }
 }

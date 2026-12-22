@@ -605,7 +605,7 @@ public class ZitadelSessionService {
   void requireSessionApiReady() {
     AppConfig.Auth auth = appConfig.auth();
     if (!"zitadel".equals(auth.mode())) {
-      throw AppException.notFound("auth_not_enabled", "Zitadel Session Auth ist nicht aktiviert");
+      throw AppException.notFound("auth_not_enabled", "Zitadel-Anmeldung ist nicht aktiviert");
     }
     if (!isSessionApiReady()) {
       throw new AppException(
@@ -888,7 +888,7 @@ public class ZitadelSessionService {
       byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
       return HexFormat.of().formatHex(hash);
     } catch (NoSuchAlgorithmException e) {
-      throw AppException.internalError("hash_error", "SHA-256 unavailable", e);
+      throw AppException.internalError("hash_error", "Interner Fehler bei der Verarbeitung", e);
     }
   }
 }

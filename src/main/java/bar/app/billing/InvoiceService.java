@@ -166,8 +166,7 @@ public class InvoiceService {
     if (statusFilter != null && !statusFilter.isBlank()) {
       normalizedStatus = statusFilter.trim().toUpperCase(Locale.ROOT);
       if (!VALID_STATUSES.contains(normalizedStatus)) {
-        throw AppException.badRequest(
-            "invalid_status", "status must be one of OPEN, PAID, or VOID");
+        throw AppException.badRequest("invalid_status", "Status muss OPEN, PAID oder VOID sein");
       }
     }
 
@@ -175,7 +174,8 @@ public class InvoiceService {
     Long effectiveUserId = userIdFilter;
     if (!privileged) {
       if (userIdFilter != null && !userIdFilter.equals(currentUser.id)) {
-        throw AppException.forbidden("forbidden", "Cannot view invoices of another user");
+        throw AppException.forbidden(
+            "forbidden", "Rechnungen anderer Benutzer können nicht angezeigt werden");
       }
       effectiveUserId = currentUser.id;
     }
@@ -217,10 +217,11 @@ public class InvoiceService {
   public InvoiceDetailDTO getInvoiceDetail(Long invoiceId, AppUser currentUser) {
     Invoice invoice = em.find(Invoice.class, invoiceId);
     if (invoice == null) {
-      throw AppException.notFound("invoice_not_found", "Invoice not found");
+      throw AppException.notFound("invoice_not_found", "Rechnung nicht gefunden");
     }
     if (!isTreasurerOrAdmin(currentUser) && !invoice.userId.equals(currentUser.id)) {
-      throw AppException.forbidden("forbidden", "Cannot view another user's invoice");
+      throw AppException.forbidden(
+          "forbidden", "Die Rechnung eines anderen Benutzers kann nicht angezeigt werden");
     }
     return buildDetailDTO(invoice);
   }
@@ -229,7 +230,7 @@ public class InvoiceService {
   public InvoiceDetailDTO recordPayment(
       Long invoiceId, RecordPaymentRequest request, Long actorUserId) {
     if (request == null || request.amountCents() == null || request.amountCents() <= 0) {
-      throw AppException.badRequest("invalid_amount", "amountCents must be positive");
+      throw AppException.badRequest("invalid_amount", "Betrag muss positiv sein");
     }
     String method = normalizeMethod(request.method());
     String note = normalizeNote(request.note());
@@ -237,7 +238,7 @@ public class InvoiceService {
     Invoice invoice = lockInvoice(invoiceId);
     if (!Invoice.STATUS_OPEN.equals(invoice.status)) {
       throw AppException.conflict(
-          "invoice_not_open", "Payments can only be recorded for OPEN invoices");
+          "invoice_not_open", "Zahlungen können nur für offene Rechnungen erfasst werden");
     }
 
     int paidCents = loadPaidTotal(invoiceId);
@@ -245,7 +246,7 @@ public class InvoiceService {
     if (request.amountCents() > remainingCents) {
       throw AppException.badRequest(
           "payment_exceeds_remaining",
-          "Payment exceeds remaining balance of " + MoneyUtils.formatEur(remainingCents));
+          "Zahlung übersteigt den offenen Betrag von " + MoneyUtils.formatEur(remainingCents));
     }
 
     Payment payment = new Payment();
@@ -301,7 +302,8 @@ public class InvoiceService {
             .setParameter("invoiceId", invoiceId)
             .getResultStream()
             .findFirst()
-            .orElseThrow(() -> AppException.notFound("payment_not_found", "Payment not found"));
+            .orElseThrow(
+                () -> AppException.notFound("payment_not_found", "Zahlung nicht gefunden"));
 
     int deletedAmount = payment.amountCents;
     em.remove(payment);
@@ -336,7 +338,7 @@ public class InvoiceService {
   public InvoiceDetailDTO voidInvoice(Long invoiceId, Long actorUserId) {
     Invoice invoice = lockInvoice(invoiceId);
     if (Invoice.STATUS_VOID.equals(invoice.status)) {
-      throw AppException.conflict("invoice_already_void", "Invoice is already voided");
+      throw AppException.conflict("invoice_already_void", "Rechnung wurde bereits storniert");
     }
     long paymentCount =
         em.createQuery("SELECT COUNT(p) FROM Payment p WHERE p.invoiceId = :id", Long.class)
@@ -344,7 +346,8 @@ public class InvoiceService {
             .getSingleResult();
     if (paymentCount > 0) {
       throw AppException.conflict(
-          "invoice_has_payments", "Cannot void an invoice that has recorded payments");
+          "invoice_has_payments",
+          "Eine Rechnung mit erfassten Zahlungen kann nicht storniert werden");
     }
 
     invoice.status = Invoice.STATUS_VOID;
@@ -377,13 +380,14 @@ public class InvoiceService {
   public EmailOutboxDTO sendInvoiceEmail(Long invoiceId, Long actorUserId) {
     Invoice invoice = lockInvoice(invoiceId);
     if (Invoice.STATUS_VOID.equals(invoice.status)) {
-      throw AppException.badRequest("invoice_void", "Cannot send email for a voided invoice");
+      throw AppException.badRequest(
+          "invoice_void", "Für eine stornierte Rechnung kann keine E-Mail gesendet werden");
     }
 
     AppUser recipient = em.find(AppUser.class, invoice.userId);
     if (recipient == null || !MoneyUtils.isValidEmail(recipient.email)) {
       throw AppException.badRequest(
-          "invalid_recipient_email", "Recipient has no valid email address");
+          "invalid_recipient_email", "Empfänger hat keine gültige E-Mail-Adresse");
     }
 
     BarSettings settings = settingsService.getEntity();
@@ -466,7 +470,7 @@ public class InvoiceService {
   private Invoice lockInvoice(Long invoiceId) {
     Invoice invoice = em.find(Invoice.class, invoiceId, LockModeType.PESSIMISTIC_WRITE);
     if (invoice == null) {
-      throw AppException.notFound("invoice_not_found", "Invoice not found");
+      throw AppException.notFound("invoice_not_found", "Rechnung nicht gefunden");
     }
     return invoice;
   }
@@ -676,24 +680,25 @@ public class InvoiceService {
       return null;
     }
     if (raw.indexOf('\0') >= 0) {
-      throw AppException.badRequest("invalid_note", "note contains invalid characters");
+      throw AppException.badRequest("invalid_note", "Notiz enthält ungültige Zeichen");
     }
     String trimmed = raw.trim();
     if (trimmed.length() > MAX_NOTE_LENGTH) {
       throw AppException.badRequest(
-          "invalid_note", "note exceeds max length of " + MAX_NOTE_LENGTH + " characters");
+          "invalid_note", "Notiz darf höchstens " + MAX_NOTE_LENGTH + " Zeichen lang sein");
     }
     return trimmed.isEmpty() ? null : trimmed;
   }
 
   private static String normalizeMethod(String raw) {
     if (raw == null) {
-      throw AppException.badRequest("invalid_method", "method is required");
+      throw AppException.badRequest("invalid_method", "Zahlungsart ist erforderlich");
     }
     String sanitized = MoneyUtils.sanitizeHeader(raw).toUpperCase(Locale.ROOT);
     if (sanitized.isEmpty() || sanitized.length() > MAX_METHOD_LENGTH) {
       throw AppException.badRequest(
-          "invalid_method", "method must be between 1 and " + MAX_METHOD_LENGTH + " characters");
+          "invalid_method",
+          "Zahlungsart muss zwischen 1 und " + MAX_METHOD_LENGTH + " Zeichen lang sein");
     }
     return sanitized;
   }
@@ -705,7 +710,8 @@ public class InvoiceService {
     Set<Long> valid = new LinkedHashSet<>();
     for (Long id : userIds) {
       if (id == null || id <= 0) {
-        throw AppException.badRequest("invalid_user_id", "userIds must contain positive integers");
+        throw AppException.badRequest(
+            "invalid_user_id", "Benutzer-IDs müssen positive Ganzzahlen sein");
       }
       valid.add(id);
     }

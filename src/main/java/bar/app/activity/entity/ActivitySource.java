@@ -19,11 +19,11 @@ public enum ActivitySource {
 
   public static ActivitySource fromString(String raw) {
     if (raw == null || raw.isEmpty() || raw.length() > MAX_LENGTH) {
-      throw AppException.badRequest("invalid_source", "Source must be one of APP, KIOSK, SYSTEM");
+      throw AppException.badRequest("invalid_source", "Quelle muss APP, KIOSK oder SYSTEM sein");
     }
     ActivitySource source = BY_NAME.get(raw.toUpperCase(Locale.ROOT));
     if (source == null) {
-      throw AppException.badRequest("invalid_source", "Source must be one of APP, KIOSK, SYSTEM");
+      throw AppException.badRequest("invalid_source", "Quelle muss APP, KIOSK oder SYSTEM sein");
     }
     return source;
   }

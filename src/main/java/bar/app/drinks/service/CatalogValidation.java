@@ -31,14 +31,14 @@ public final class CatalogValidation {
 
   public static ValidatedCategory validateCategory(CategoryRequest request) {
     if (request == null) {
-      throw AppException.badRequest("invalid_category", "Category payload is required");
+      throw AppException.badRequest("invalid_category", "Kategoriedaten sind erforderlich");
     }
     String name =
         validateName(
-            request.name(), MAX_CATEGORY_NAME_LENGTH, "invalid_category_name", "Category name");
+            request.name(), MAX_CATEGORY_NAME_LENGTH, "invalid_category_name", "Kategoriename");
     if (request.color() == null || !HEX_COLOR_PATTERN.matcher(request.color()).matches()) {
       throw AppException.badRequest(
-          "invalid_color", "Category color must be a 6-digit hex code like #007AFF");
+          "invalid_color", "Kategoriefarbe muss ein 6-stelliger Hex-Code wie #007AFF sein");
     }
     int sortOrder = request.sortOrder() == null ? 0 : validateSortOrder(request.sortOrder());
     return new ValidatedCategory(name, request.color(), sortOrder);
@@ -46,14 +46,14 @@ public final class CatalogValidation {
 
   public static ValidatedDrink validateDrink(DrinkRequest request, boolean isCreate) {
     if (request == null) {
-      throw AppException.badRequest("invalid_drink", "Drink payload is required");
+      throw AppException.badRequest("invalid_drink", "Getränkedaten sind erforderlich");
     }
     Long categoryId = request.categoryId();
     if (categoryId != null && categoryId <= 0) {
-      throw AppException.badRequest("invalid_category_id", "categoryId must be positive");
+      throw AppException.badRequest("invalid_category_id", "Kategorie-ID muss positiv sein");
     }
     String name =
-        validateName(request.name(), MAX_DRINK_NAME_LENGTH, "invalid_drink_name", "Drink name");
+        validateName(request.name(), MAX_DRINK_NAME_LENGTH, "invalid_drink_name", "Getränkename");
     int priceCents = validatePriceCents(request.priceCents());
     String icon = validateIcon(request.icon());
     Boolean active =
@@ -69,29 +69,29 @@ public final class CatalogValidation {
     if (priceCents == null || priceCents < MIN_PRICE_CENTS || priceCents > MAX_PRICE_CENTS) {
       throw AppException.badRequest(
           "invalid_price",
-          "priceCents must be between " + MIN_PRICE_CENTS + " and " + MAX_PRICE_CENTS);
+          "Preis (Cent) muss zwischen " + MIN_PRICE_CENTS + " und " + MAX_PRICE_CENTS + " liegen");
     }
     return priceCents;
   }
 
   public static Long requirePositiveId(Long id, String code, String label) {
     if (id == null || id <= 0) {
-      throw AppException.badRequest(code, label + " must be a positive integer");
+      throw AppException.badRequest(code, label + " muss eine positive Ganzzahl sein");
     }
     return id;
   }
 
   private static String validateName(String raw, int maxLength, String errorCode, String label) {
     if (raw == null) {
-      throw AppException.badRequest(errorCode, label + " is required");
+      throw AppException.badRequest(errorCode, label + " ist erforderlich");
     }
     if (containsControlChars(raw)) {
-      throw AppException.badRequest(errorCode, label + " must not contain control characters");
+      throw AppException.badRequest(errorCode, label + " darf keine Steuerzeichen enthalten");
     }
     String trimmed = raw.trim();
     if (trimmed.isEmpty() || trimmed.length() > maxLength) {
       throw AppException.badRequest(
-          errorCode, label + " must be between 1 and " + maxLength + " characters");
+          errorCode, label + " muss zwischen 1 und " + maxLength + " Zeichen lang sein");
     }
     return trimmed;
   }
@@ -101,7 +101,7 @@ public final class CatalogValidation {
       return null;
     }
     if (containsControlChars(raw)) {
-      throw AppException.badRequest("invalid_icon", "Icon must not contain control characters");
+      throw AppException.badRequest("invalid_icon", "Icon darf keine Steuerzeichen enthalten");
     }
     String trimmed = raw.trim();
     if (trimmed.isEmpty()) {
@@ -109,7 +109,7 @@ public final class CatalogValidation {
     }
     if (trimmed.length() > MAX_ICON_LENGTH) {
       throw AppException.badRequest(
-          "invalid_icon", "Icon must be at most " + MAX_ICON_LENGTH + " characters");
+          "invalid_icon", "Icon darf höchstens " + MAX_ICON_LENGTH + " Zeichen lang sein");
     }
     return trimmed;
   }
@@ -118,7 +118,7 @@ public final class CatalogValidation {
     if (sortOrder < MIN_SORT_ORDER || sortOrder > MAX_SORT_ORDER) {
       throw AppException.badRequest(
           "invalid_sort_order",
-          "sortOrder must be between " + MIN_SORT_ORDER + " and " + MAX_SORT_ORDER);
+          "Sortierung muss zwischen " + MIN_SORT_ORDER + " und " + MAX_SORT_ORDER + " liegen");
     }
     return sortOrder;
   }

@@ -68,7 +68,7 @@ public class HistoryResource {
     if (hours < MIN_HOURS || hours > MAX_HOURS) {
       throw AppException.badRequest(
           "invalid_hours",
-          "Query parameter 'hours' must be between " + MIN_HOURS + " and " + MAX_HOURS);
+          "Zeitraum (Stunden) muss zwischen " + MIN_HOURS + " und " + MAX_HOURS + " liegen");
     }
     return hours;
   }

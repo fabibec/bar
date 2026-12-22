@@ -81,7 +81,7 @@ class SpaRoutingExceptionMapperTest {
     assertEquals(MediaType.APPLICATION_JSON_TYPE, response.getMediaType());
     ErrorResponse body = (ErrorResponse) response.getEntity();
     assertEquals("http_404", body.error().code());
-    assertEquals("Not Found", body.error().message());
+    assertEquals("Nicht gefunden", body.error().message());
     assertTrue(ctx.reroutedPaths.isEmpty());
   }
 
@@ -154,7 +154,7 @@ class SpaRoutingExceptionMapperTest {
     assertEquals(404, response.getStatus());
     ErrorResponse body = (ErrorResponse) response.getEntity();
     assertEquals("http_404", body.error().code());
-    assertEquals("Not Found", body.error().message());
+    assertEquals("Nicht gefunden", body.error().message());
   }
 
   @Test

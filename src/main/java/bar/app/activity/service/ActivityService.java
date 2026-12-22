@@ -166,7 +166,7 @@ public class ActivityService {
     try {
       parsed = Integer.parseInt(rawLimit.trim());
     } catch (NumberFormatException e) {
-      throw AppException.badRequest("invalid_limit", "limit must be an integer");
+      throw AppException.badRequest("invalid_limit", "Limit muss eine Ganzzahl sein");
     }
     if (parsed < MIN_LIMIT) {
       return MIN_LIMIT;
@@ -181,34 +181,39 @@ public class ActivityService {
     try {
       long id = Long.parseLong(raw.trim());
       if (id <= 0) {
-        throw AppException.badRequest("invalid_user_id", "userId must be a positive integer");
+        throw AppException.badRequest(
+            "invalid_user_id", "Benutzer-ID muss eine positive Ganzzahl sein");
       }
       return id;
     } catch (NumberFormatException e) {
-      throw AppException.badRequest("invalid_user_id", "userId must be a positive integer");
+      throw AppException.badRequest(
+          "invalid_user_id", "Benutzer-ID muss eine positive Ganzzahl sein");
     }
   }
 
   public static String sanitizeAction(String action) {
     if (action == null) {
-      throw AppException.badRequest("invalid_action", "Activity action is required");
+      throw AppException.badRequest("invalid_action", "Aktivitätsaktion ist erforderlich");
     }
     String stripped = stripControlChars(action).trim();
     if (stripped.isEmpty() || stripped.length() > MAX_ACTION_LENGTH) {
       throw AppException.badRequest(
-          "invalid_action", "Activity action must be 1 to " + MAX_ACTION_LENGTH + " characters");
+          "invalid_action",
+          "Aktivitätsaktion muss 1 bis " + MAX_ACTION_LENGTH + " Zeichen lang sein");
     }
     return stripped;
   }
 
   public static String sanitizeSummary(String summary) {
     if (summary == null) {
-      throw AppException.badRequest("invalid_summary", "Activity summary is required");
+      throw AppException.badRequest(
+          "invalid_summary", "Aktivitätszusammenfassung ist erforderlich");
     }
     String stripped = stripControlChars(summary).trim();
     if (stripped.isEmpty() || stripped.length() > MAX_SUMMARY_LENGTH) {
       throw AppException.badRequest(
-          "invalid_summary", "Activity summary must be 1 to " + MAX_SUMMARY_LENGTH + " characters");
+          "invalid_summary",
+          "Aktivitätszusammenfassung muss 1 bis " + MAX_SUMMARY_LENGTH + " Zeichen lang sein");
     }
     return stripped;
   }
@@ -223,7 +228,8 @@ public class ActivityService {
     }
     if (stripped.length() > MAX_METADATA_LENGTH) {
       throw AppException.badRequest(
-          "invalid_metadata", "Activity metadata exceeds " + MAX_METADATA_LENGTH + " characters");
+          "invalid_metadata",
+          "Aktivitätsmetadaten dürfen höchstens " + MAX_METADATA_LENGTH + " Zeichen lang sein");
     }
     return stripped;
   }

@@ -92,13 +92,15 @@ public class DeviceService {
       throw new AppException(
           Response.Status.SERVICE_UNAVAILABLE,
           "shelly_offline",
-          "Shelly relay is currently offline");
+          "Das Shelly-Relais ist derzeit nicht erreichbar");
     }
     long nowMs = monotonicMs();
     boolean sent = shellyWsClient.toggleRelay();
     if (!sent) {
       throw new AppException(
-          Response.Status.SERVICE_UNAVAILABLE, "shelly_send_failed", "Failed to send toggle");
+          Response.Status.SERVICE_UNAVAILABLE,
+          "shelly_send_failed",
+          "Schaltbefehl konnte nicht gesendet werden");
     }
     DeviceSnapshotDTO snap;
     boolean persistNeeded;
@@ -121,12 +123,14 @@ public class DeviceService {
       throw new AppException(
           Response.Status.SERVICE_UNAVAILABLE,
           "shelly_offline",
-          "Shelly relay is currently offline");
+          "Das Shelly-Relais ist derzeit nicht erreichbar");
     }
     long nowMs = monotonicMs();
     if (!shellyWsClient.setRelay(on)) {
       throw new AppException(
-          Response.Status.SERVICE_UNAVAILABLE, "shelly_send_failed", "Failed to send relay state");
+          Response.Status.SERVICE_UNAVAILABLE,
+          "shelly_send_failed",
+          "Relais-Zustand konnte nicht gesendet werden");
     }
     DeviceSnapshotDTO snap;
     synchronized (lock) {
@@ -166,7 +170,7 @@ public class DeviceService {
 
   public DeviceSnapshotDTO adjustTarget(Double delta, Double value) {
     if (delta == null && value == null) {
-      throw AppException.badRequest("invalid_target", "Either delta or value is required");
+      throw AppException.badRequest("invalid_target", "Entweder delta oder value ist erforderlich");
     }
     if (delta != null) {
       HeatingRequests.validateDeltaTarget(delta);

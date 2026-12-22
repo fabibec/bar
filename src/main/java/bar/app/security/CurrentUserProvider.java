@@ -19,15 +19,15 @@ public class CurrentUserProvider {
 
   public AppUser requireCurrentUser() {
     if (securityIdentity == null || securityIdentity.isAnonymous()) {
-      throw AppException.unauthorized("unauthorized", "Authentication required");
+      throw AppException.unauthorized("unauthorized", "Anmeldung erforderlich");
     }
 
     AppUser user = resolveUser(securityIdentity);
     if (user == null) {
-      throw AppException.unauthorized("user_not_found", "Authenticated user not found");
+      throw AppException.unauthorized("user_not_found", "Angemeldeter Benutzer nicht gefunden");
     }
     if (!user.active) {
-      throw AppException.forbidden("user_inactive", "User account is deactivated");
+      throw AppException.forbidden("user_inactive", "Dieses Konto wurde deaktiviert");
     }
     return user;
   }

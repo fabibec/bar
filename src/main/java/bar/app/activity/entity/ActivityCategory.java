@@ -27,13 +27,13 @@ public enum ActivityCategory {
     if (raw == null || raw.isEmpty() || raw.length() > MAX_LENGTH) {
       throw AppException.badRequest(
           "invalid_activity_category",
-          "Category must be one of DRINK, INVOICE, PAYMENT, HEATING, USER, SYSTEM");
+          "Kategorie muss DRINK, INVOICE, PAYMENT, HEATING, USER oder SYSTEM sein");
     }
     ActivityCategory category = BY_NAME.get(raw.toUpperCase(Locale.ROOT));
     if (category == null) {
       throw AppException.badRequest(
           "invalid_activity_category",
-          "Category must be one of DRINK, INVOICE, PAYMENT, HEATING, USER, SYSTEM");
+          "Kategorie muss DRINK, INVOICE, PAYMENT, HEATING, USER oder SYSTEM sein");
     }
     return category;
   }

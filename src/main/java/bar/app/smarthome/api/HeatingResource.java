@@ -53,7 +53,7 @@ public class HeatingResource {
   @RolesAllowed({"smarthome", "admin"})
   public DeviceSnapshotDTO setAuto(SetAutoRequest request) {
     if (request == null || request.enabled() == null) {
-      throw AppException.badRequest("missing_enabled", "Field 'enabled' is required");
+      throw AppException.badRequest("missing_enabled", "Feld 'enabled' ist erforderlich");
     }
     return deviceService.setAuto(request.enabled());
   }
@@ -63,7 +63,7 @@ public class HeatingResource {
   @RolesAllowed({"smarthome", "admin"})
   public DeviceSnapshotDTO setTarget(TargetRequest request) {
     if (request == null) {
-      throw AppException.badRequest("missing_body", "Request body is required");
+      throw AppException.badRequest("missing_body", "Anfragedaten sind erforderlich");
     }
     return deviceService.adjustTarget(request.delta(), request.value());
   }
@@ -73,7 +73,7 @@ public class HeatingResource {
   @RolesAllowed({"smarthome", "admin"})
   public DeviceSnapshotDTO adjustTimer(TimerRequest request) {
     if (request == null || request.deltaHours() == null) {
-      throw AppException.badRequest("missing_delta_hours", "Field 'deltaHours' is required");
+      throw AppException.badRequest("missing_delta_hours", "Feld 'deltaHours' ist erforderlich");
     }
     return deviceService.adjustTimer(request.deltaHours());
   }

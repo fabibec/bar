@@ -70,14 +70,15 @@ public class BalanceService {
 
   public MemberStandDTO getMemberStand(Long userId) {
     if (userId == null || userId <= 0) {
-      throw AppException.badRequest("invalid_user_id", "Invalid user id");
+      throw AppException.badRequest("invalid_user_id", "Ungültige Benutzer-ID");
     }
     AppUser user = AppUser.findById(userId);
     if (user == null) {
-      throw AppException.notFound("user_not_found", "User not found");
+      throw AppException.notFound("user_not_found", "Benutzer nicht gefunden");
     }
     if (!user.active || !user.hasAnyRole(Role.DRINK_TARGET_ROLES)) {
-      throw AppException.badRequest("invalid_target_user", "User is not an eligible drink target");
+      throw AppException.badRequest(
+          "invalid_target_user", "Für diesen Benutzer können keine Getränke gebucht werden");
     }
 
     BalanceDTO balance = getBalanceForUser(userId);

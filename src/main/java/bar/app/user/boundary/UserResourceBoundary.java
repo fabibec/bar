@@ -59,7 +59,7 @@ public class UserResourceBoundary {
   @RolesAllowed("admin")
   public UserDTO updateRoles(@PathParam("id") Long id, UpdateRolesRequest request) {
     if (request == null) {
-      throw AppException.badRequest("invalid_roles", "Request body with roles is required");
+      throw AppException.badRequest("invalid_roles", "Rollen sind erforderlich");
     }
     return userService.updateRoles(id, request.roles());
   }

@@ -52,7 +52,7 @@ public class GlobalExceptionMapper
         routingContext.reroute("/index.html");
         return null;
       }
-      return json(Response.Status.NOT_FOUND, "http_404", "Not Found");
+      return json(Response.Status.NOT_FOUND, "http_404", "Nicht gefunden");
     }
 
     if (ex instanceof AppException appEx) {
@@ -73,11 +73,11 @@ public class GlobalExceptionMapper
     }
 
     if (ex instanceof UnauthorizedException) {
-      return json(Response.Status.UNAUTHORIZED, "unauthorized", "Authentication required");
+      return json(Response.Status.UNAUTHORIZED, "unauthorized", "Anmeldung erforderlich");
     }
 
     if (ex instanceof ForbiddenException) {
-      return json(Response.Status.FORBIDDEN, "forbidden", "Insufficient permissions");
+      return json(Response.Status.FORBIDDEN, "forbidden", "Keine Berechtigung");
     }
 
     if (ex instanceof WebApplicationException wae) {
@@ -89,7 +89,7 @@ public class GlobalExceptionMapper
       String code = statusCode >= 500 ? "internal_error" : "http_" + statusCode;
       String msg =
           statusCode >= 500
-              ? "Internal server error"
+              ? "Interner Serverfehler"
               : (wae.getMessage() != null ? wae.getMessage() : status.getReasonPhrase());
       if (statusCode >= 500) {
         LOG.errorf(wae, "Unhandled WebApplicationException status=%d", statusCode);
@@ -98,7 +98,7 @@ public class GlobalExceptionMapper
     }
 
     LOG.errorf(ex, "Unhandled exception");
-    return json(Response.Status.INTERNAL_SERVER_ERROR, "internal_error", "Internal server error");
+    return json(Response.Status.INTERNAL_SERVER_ERROR, "internal_error", "Interner Serverfehler");
   }
 
   private boolean shouldRerouteToSpa(Throwable ex) {

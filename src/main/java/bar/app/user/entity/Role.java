@@ -42,11 +42,11 @@ public enum Role {
 
   public static Role fromString(String raw) {
     if (raw == null || raw.isEmpty() || raw.length() > MAX_ROLE_LENGTH) {
-      throw AppException.badRequest("invalid_role", "Unknown role");
+      throw AppException.badRequest("invalid_role", "Unbekannte Rolle");
     }
     Role role = BY_VALUE.get(raw.toLowerCase(Locale.ROOT));
     if (role == null) {
-      throw AppException.badRequest("invalid_role", "Unknown role");
+      throw AppException.badRequest("invalid_role", "Unbekannte Rolle");
     }
     return role;
   }

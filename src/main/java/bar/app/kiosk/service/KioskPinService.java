@@ -41,7 +41,7 @@ public class KioskPinService {
     if (limiter.isBlocked(key)) {
       LOG.warnf("event=kiosk_pin_verify outcome=rate_limited userId=%s", callerUserId);
       throw AppException.tooManyRequests(
-          "pin_rate_limited", "Too many failed PIN attempts. Please try again later.");
+          "pin_rate_limited", "Zu viele falsche PIN-Eingaben. Bitte versuche es später erneut.");
     }
 
     // Never log the PIN or stored hash.
@@ -58,7 +58,7 @@ public class KioskPinService {
           "event=kiosk_pin_verify outcome=rate_limited userId=%s attemptsRemaining=0",
           callerUserId);
       throw AppException.tooManyRequests(
-          "pin_rate_limited", "Too many failed PIN attempts. Please try again later.");
+          "pin_rate_limited", "Zu viele falsche PIN-Eingaben. Bitte versuche es später erneut.");
     }
 
     LOG.warnf(

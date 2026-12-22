@@ -78,7 +78,8 @@ public class DeviceWebSocket {
       LOG.warnv(
           "component=device_ws op=command status=error conn_id={0} err={1}",
           connection.id(), e.getClass().getSimpleName());
-      sendJson(connection, ErrorResponse.of("internal_error", "Command could not be processed"));
+      sendJson(
+          connection, ErrorResponse.of("internal_error", "Befehl konnte nicht verarbeitet werden"));
     }
   }
 

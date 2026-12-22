@@ -100,7 +100,8 @@ public class CatalogService {
       category.persistAndFlush();
     } catch (PersistenceException ex) {
       if (isUniqueViolation(ex)) {
-        throw AppException.conflict("category_exists", "Category name already exists");
+        throw AppException.conflict(
+            "category_exists", "Eine Kategorie mit diesem Namen existiert bereits");
       }
       throw ex;
     }
@@ -112,12 +113,12 @@ public class CatalogService {
 
   @Transactional
   public CategoryDTO updateCategory(Long id, CategoryRequest request, Long actorUserId) {
-    CatalogValidation.requirePositiveId(id, "invalid_category_id", "Category ID");
+    CatalogValidation.requirePositiveId(id, "invalid_category_id", "Kategorie-ID");
     ValidatedCategory valid = CatalogValidation.validateCategory(request);
 
     DrinkCategory category = DrinkCategory.findById(id);
     if (category == null) {
-      throw AppException.notFound("category_not_found", "Category not found");
+      throw AppException.notFound("category_not_found", "Kategorie nicht gefunden");
     }
     assertUniqueCategoryName(valid.name(), id);
 
@@ -128,7 +129,8 @@ public class CatalogService {
       em.flush();
     } catch (PersistenceException ex) {
       if (isUniqueViolation(ex)) {
-        throw AppException.conflict("category_exists", "Category name already exists");
+        throw AppException.conflict(
+            "category_exists", "Eine Kategorie mit diesem Namen existiert bereits");
       }
       throw ex;
     }
@@ -140,10 +142,10 @@ public class CatalogService {
 
   @Transactional
   public void deleteCategory(Long id, Long actorUserId) {
-    CatalogValidation.requirePositiveId(id, "invalid_category_id", "Category ID");
+    CatalogValidation.requirePositiveId(id, "invalid_category_id", "Kategorie-ID");
     DrinkCategory category = DrinkCategory.findById(id);
     if (category == null) {
-      throw AppException.notFound("category_not_found", "Category not found");
+      throw AppException.notFound("category_not_found", "Kategorie nicht gefunden");
     }
     category.delete();
     LOG.infof("event=catalog_category_deleted categoryId=%d actorUserId=%s", id, actorUserId);
@@ -169,13 +171,13 @@ public class CatalogService {
 
   @Transactional
   public DrinkDTO updateDrink(Long id, DrinkRequest request, Long actorUserId) {
-    CatalogValidation.requirePositiveId(id, "invalid_drink_id", "Drink ID");
+    CatalogValidation.requirePositiveId(id, "invalid_drink_id", "Getränke-ID");
     ValidatedDrink valid = CatalogValidation.validateDrink(request, false);
     assertCategoryExistsIfPresent(valid.categoryId());
 
     Drink drink = Drink.findById(id);
     if (drink == null) {
-      throw AppException.notFound("drink_not_found", "Drink not found");
+      throw AppException.notFound("drink_not_found", "Getränk nicht gefunden");
     }
 
     drink.categoryId = valid.categoryId();
@@ -195,10 +197,10 @@ public class CatalogService {
 
   @Transactional
   public DeleteDrinkResponse deleteDrink(Long id, Long actorUserId) {
-    CatalogValidation.requirePositiveId(id, "invalid_drink_id", "Drink ID");
+    CatalogValidation.requirePositiveId(id, "invalid_drink_id", "Getränke-ID");
     Drink drink = Drink.findById(id);
     if (drink == null) {
-      throw AppException.notFound("drink_not_found", "Drink not found");
+      throw AppException.notFound("drink_not_found", "Getränk nicht gefunden");
     }
 
     Long refCount =
@@ -227,7 +229,8 @@ public class CatalogService {
       query.setParameter("excludeId", excludeId);
     }
     if (query.getSingleResult() > 0) {
-      throw AppException.conflict("category_exists", "Category name already exists");
+      throw AppException.conflict(
+          "category_exists", "Eine Kategorie mit diesem Namen existiert bereits");
     }
   }
 
@@ -236,7 +239,7 @@ public class CatalogService {
       return;
     }
     if (DrinkCategory.findById(categoryId) == null) {
-      throw AppException.notFound("category_not_found", "Category not found");
+      throw AppException.notFound("category_not_found", "Kategorie nicht gefunden");
     }
   }
 

@@ -33,33 +33,35 @@ public record WsCommand(
 
   public static WsCommand parse(String rawJson) {
     if (rawJson == null || rawJson.isBlank()) {
-      throw AppException.badRequest("empty_command", "Command payload is empty");
+      throw AppException.badRequest("empty_command", "Befehl ist leer");
     }
     if (rawJson.length() > MAX_COMMAND_BYTES) {
-      throw AppException.badRequest("command_too_large", "Command payload exceeds size limit");
+      throw AppException.badRequest("command_too_large", "Befehl ist zu groß");
     }
     final JsonNode root;
     try {
       root = MAPPER.readTree(rawJson);
     } catch (JacksonException e) {
-      throw AppException.badRequest("malformed_command", "Command payload is not valid JSON");
+      throw AppException.badRequest("malformed_command", "Befehl ist kein gültiges JSON");
     }
     if (root == null || !root.isObject() || !root.has("type") || !root.get("type").isString()) {
-      throw AppException.badRequest("missing_command_type", "Command must include string 'type'");
+      throw AppException.badRequest(
+          "missing_command_type", "Befehl muss das Feld 'type' enthalten");
     }
 
     final CommandType type;
     try {
       type = CommandType.valueOf(root.get("type").asString());
     } catch (IllegalArgumentException e) {
-      throw AppException.badRequest("unknown_command_type", "Unsupported command type");
+      throw AppException.badRequest("unknown_command_type", "Unbekannter Befehlstyp");
     }
 
     return switch (type) {
       case TOGGLE, TURN_ON, TURN_OFF -> new WsCommand(type, null, null, null, null, null, null);
       case SET_AUTO -> {
         if (!root.has("enabled") || !root.get("enabled").isBoolean()) {
-          throw AppException.badRequest("invalid_enabled", "SET_AUTO requires boolean 'enabled'");
+          throw AppException.badRequest(
+              "invalid_enabled", "SET_AUTO benötigt das boolesche Feld 'enabled'");
         }
         yield new WsCommand(type, root.get("enabled").booleanValue(), null, null, null, null, null);
       }
@@ -68,7 +70,7 @@ public record WsCommand(
         Double value = readOptionalFiniteDouble(root, "value");
         if (delta == null && value == null) {
           throw AppException.badRequest(
-              "invalid_target", "ADJUST_TARGET requires 'delta' or 'value'");
+              "invalid_target", "ADJUST_TARGET benötigt 'delta' oder 'value'");
         }
         if (delta != null) {
           HeatingRequests.validateDeltaTarget(delta);
@@ -83,7 +85,7 @@ public record WsCommand(
             || !root.get("deltaHours").isIntegralNumber()
             || !root.get("deltaHours").canConvertToInt()) {
           throw AppException.badRequest(
-              "invalid_timer_delta", "ADJUST_TIMER requires integer 'deltaHours'");
+              "invalid_timer_delta", "ADJUST_TIMER benötigt die Ganzzahl 'deltaHours'");
         }
         int deltaHours = root.get("deltaHours").intValue();
         HeatingRequests.validateTimerDelta(deltaHours);
@@ -96,7 +98,7 @@ public record WsCommand(
         if (root.has("shutdownTime") && !root.get("shutdownTime").isNull()) {
           if (!root.get("shutdownTime").isString()) {
             throw AppException.badRequest(
-                "invalid_shutdown_time", "shutdownTime must be a string HH:mm");
+                "invalid_shutdown_time", "Abschaltzeit muss ein Text im Format HH:mm sein");
           }
           shutdown = root.get("shutdownTime").asString();
         }
@@ -113,11 +115,11 @@ public record WsCommand(
     }
     JsonNode node = root.get(field);
     if (!node.isNumber()) {
-      throw AppException.badRequest("invalid_number", "Field '" + field + "' must be numeric");
+      throw AppException.badRequest("invalid_number", "Field '" + field + "' muss eine Zahl sein");
     }
     double val = node.doubleValue();
     if (!Double.isFinite(val)) {
-      throw AppException.badRequest("invalid_number", "Field '" + field + "' must be finite");
+      throw AppException.badRequest("invalid_number", "Field '" + field + "' muss endlich sein");
     }
     return val;
   }
